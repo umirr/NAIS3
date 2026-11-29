@@ -67,7 +67,9 @@ export function SingleImageViewer({
           type="button"
           aria-label={t('mobile.previousImage')}
           disabled={index === 0 || loading || fetching}
-          onClick={() => setSelectedId(images[index - 1].id)}
+          onClick={() => {
+            if (!pending.current && index > 0) setSelectedId(images[index - 1].id)
+          }}
         >
           <ChevronLeft aria-hidden="true" />
         </button>

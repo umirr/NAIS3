@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useT } from '../lib/i18n'
 import { nativeStorage, type FolderPurpose } from './native-storage'
 import { MobileBackupSettings } from './backup-settings'
@@ -8,13 +8,26 @@ export function MobileFolderSettings(): React.JSX.Element {
   const [folders, setFolders] = useState<Record<string, string | null>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  const active = useRef(false)
+  const sequence = useRef(0)
   useEffect(() => {
+    const current = ++sequence.current
     void nativeStorage
       .getFolders()
-      .then(setFolders)
-      .catch(() => setError(true))
+      .then((value) => {
+        if (current === sequence.current) setFolders(value)
+      })
+      .catch(() => {
+        if (current === sequence.current) setError(true)
+      })
+    return () => {
+      sequence.current++
+    }
   }, [])
   async function choose(key: FolderPurpose): Promise<void> {
+    if (active.current) return
+    active.current = true
+    sequence.current++
     setBusy(true)
     setError(false)
     try {
@@ -26,6 +39,7 @@ export function MobileFolderSettings(): React.JSX.Element {
     } catch {
       setError(true)
     } finally {
+      active.current = false
       setBusy(false)
     }
   }

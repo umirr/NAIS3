@@ -1,4 +1,6 @@
 export const KO = {
+  'mobile.waitForRestore': '백업 복원이 끝난 뒤 생성해 주세요.',
+  'mobile.restoringWorkspace': '백업을 복원하고 있습니다',
   'mobile.applyMetadataToPrompt': '프롬프트에 적용',
   'mobile.imageActionUnavailable': '회색 항목은 아직 모바일에서 지원하지 않습니다.',
   'mobile.resizePrompt': '프롬프트 높이 조절',

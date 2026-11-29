@@ -32,11 +32,18 @@ it('validates before confirmation, cancels staged files, and blocks restore whil
   const root = createRoot(element)
   try {
     await act(async () => root.render(h(MobileBackupSettings)))
-    await act(async () => element.querySelector('button')!.click())
+    await act(async () => {
+      element.querySelector('button')!.click()
+      element.querySelector('button')!.click()
+    })
     expect(element.textContent).toContain('mobile.restoreDescription')
     expect(write).not.toHaveBeenCalled()
     expect(api.stageLibraryImages).not.toHaveBeenCalled()
-    await act(async () => element.querySelectorAll('button')[1].click())
+    await act(async () => {
+      element.querySelectorAll('button')[1].click()
+      element.querySelectorAll('button')[1].click()
+    })
+    expect(api.discardStage).toHaveBeenCalledTimes(1)
     expect(api.discardStage).toHaveBeenCalledWith({
       stageId: '12345678-1234-1234-1234-123456789abc'
     })

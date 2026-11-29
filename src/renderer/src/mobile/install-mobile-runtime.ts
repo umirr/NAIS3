@@ -19,6 +19,8 @@ import { isAndroid, nativeImageUrl, nativeStorage } from './native-storage'
 import { searchMobileTags } from './tag-search'
 import { readMobileMetadata, readMobileImage } from './png-metadata'
 import { prepareMobileInpaint } from './inpaint-request'
+import { mobileActions, restoreInProgress } from './operation-state'
+import { t } from '../lib/i18n'
 import { anlasGuardEnabled, readAnlasGuardSettings } from '@shared/anlas-guard'
 
 interface NativeQueueStatus extends QueueStatus {
@@ -51,12 +53,24 @@ export async function installMobileRuntime(): Promise<void> {
   const reconcile = (status: NativeQueueStatus): Promise<void> => {
     const next = sync.then(async () => {
       const existing = await readBrowserState()
-      const known = new Set(existing.images.map((image) => image.mobileJobId))
+      const known = new Set([
+        ...(existing.mobileImportedJobIds ?? []),
+        ...existing.images.map((image) => image.mobileJobId)
+      ])
       const fresh = status.completed.filter((job) => !known.has(job.id))
-      if (fresh.length) {
+      if (
+        fresh.length ||
+        existing.images.some(
+          (image) =>
+            image.mobileJobId && !existing.mobileImportedJobIds?.includes(image.mobileJobId)
+        )
+      ) {
         await mutateBrowserState((state) => {
+          const imported = new Set(state.mobileImportedJobIds ?? [])
+          for (const image of state.images) if (image.mobileJobId) imported.add(image.mobileJobId)
           for (const job of fresh) {
-            if (state.images.some((image) => image.mobileJobId === job.id)) continue
+            if (imported.has(job.id)) continue
+            imported.add(job.id)
             const path = nativeImageUrl(job.filePath)
             state.images.unshift({
               id: nextBrowserId(state),
@@ -77,6 +91,7 @@ export async function installMobileRuntime(): Promise<void> {
               scene.thumbnailPath = path
             }
           }
+          state.mobileImportedJobIds = [...imported]
         })
         for (const job of fresh) {
           if (job.request.sceneId == null) continue
@@ -137,7 +152,7 @@ export async function installMobileRuntime(): Promise<void> {
     throw new Error(`Android operation is not yet available: ${route}`)
   })
 
-  async function invoke(channel: keyof IpcInvokeMap, request: unknown): Promise<unknown> {
+  async function dispatch(channel: keyof IpcInvokeMap, request: unknown): Promise<unknown> {
     if (channel === 'images:readForSource') {
       const { filePath } = request as IpcInvokeMap['images:readForSource']['req']
       try {
@@ -196,7 +211,7 @@ export async function installMobileRuntime(): Promise<void> {
       }
       return base.invoke(channel, input)
     }
-    if (channel === 'app:version') return { version: '1.5-android-development' }
+    if (channel === 'app:version') return { version: '1.6-android-development' }
     if (channel === 'db:status') return { version: 1, path: 'Android private workspace' }
     if (channel === 'queue:status') {
       const status = await generation.status()
@@ -244,6 +259,7 @@ export async function installMobileRuntime(): Promise<void> {
             nativeStorage.prepareInpaint(options)
           )
         : input.request
+      if (restoreInProgress()) return { ids: [], blocked: t('mobile.waitForRestore') }
       const jobs = Array.from({ length: count }, (_, index) => {
         const request: GenerationRequest = applyRandomCharacterPrompt(
           { ...sourceRequest, seed: (input.request.seed + index) >>> 0 },
@@ -276,6 +292,43 @@ export async function installMobileRuntime(): Promise<void> {
     if (channel === 'scenes:enqueueReserved')
       return { ids: [], blocked: '모바일 씬 예약 처리가 아직 연결되지 않았습니다.' }
     return base.invoke(channel, request as never)
+  }
+  function invoke(channel: keyof IpcInvokeMap, request: unknown): Promise<unknown> {
+    if (channel === 'queue:enqueue') {
+      if (restoreInProgress())
+        return Promise.resolve({ ids: [], blocked: t('mobile.waitForRestore') })
+      return mobileActions.run('queue:enqueue', () =>
+        dispatch(channel, request).catch((error) => ({
+          ids: [],
+          blocked: error instanceof Error ? error.message : String(error)
+        }))
+      )
+    }
+    if (channel === 'images:saveAs')
+      return mobileActions.run('images:saveAs', () => dispatch(channel, request))
+    const protectedActions: (keyof IpcInvokeMap)[] = [
+      'scenes:create',
+      'scenes:duplicate',
+      'scenes:delete',
+      'scenes:bulkDelete',
+      'scenes:deleteNonFavorites',
+      'images:delete',
+      'scenePresets:create',
+      'scenePresets:delete',
+      'frags:duplicate',
+      'chars:duplicate',
+      'chars:create',
+      'frags:create',
+      'promptPresets:create',
+      'promptPresets:duplicate',
+      'vibes:duplicate',
+      'crefs:duplicate'
+    ]
+    if (protectedActions.includes(channel))
+      return mobileActions.run(`${channel}:${JSON.stringify(request)}`, () =>
+        dispatch(channel, request)
+      )
+    return dispatch(channel, request)
   }
   window.nais = {
     ...base,

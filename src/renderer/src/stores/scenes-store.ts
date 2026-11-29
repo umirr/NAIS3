@@ -213,8 +213,10 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     set({ scenes: items })
   },
   select: (selectedId) => {
+    if (selectedId === get().selectedId) return
+    imagesSeq++
     if (selectedId !== get().selectedId) recordNav() // 마우스 뒤로/앞으로용 히스토리
-    set({ selectedId, images: [], imagesTotal: 0, favoritesOnly: false })
+    set({ selectedId, images: [], imagesTotal: 0, imagesLoading: false, favoritesOnly: false })
     if (selectedId != null) void get().loadImages(selectedId, true)
   },
   setEditMode: (editMode) => {
@@ -413,18 +415,25 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     const seq = ++imagesSeq
     set({ imagesLoading: true })
     const offset = reset ? 0 : get().images.length
-    const { items, total } = await window.nais.invoke('scenes:images', {
-      sceneId,
-      limit: PAGE,
-      offset,
-      favoritesOnly: get().favoritesOnly
-    })
-    if (seq !== imagesSeq || get().selectedId !== sceneId) return // 더 최신 로드가 있으면 폐기
-    set((s) => ({
-      images: reset ? items : [...s.images, ...items],
-      imagesTotal: total,
-      imagesLoading: false
-    }))
+    try {
+      const { items, total } = await window.nais.invoke('scenes:images', {
+        sceneId,
+        limit: PAGE,
+        offset,
+        favoritesOnly: get().favoritesOnly
+      })
+      if (seq !== imagesSeq || get().selectedId !== sceneId) return // 더 최신 로드가 있으면 폐기
+      set((s) => ({
+        images: reset ? items : [...s.images, ...items],
+        imagesTotal: total,
+        imagesLoading: false
+      }))
+    } catch (error) {
+      if (seq === imagesSeq && get().selectedId === sceneId) {
+        set({ imagesLoading: false })
+        toast(error instanceof Error ? error.message : String(error), 'error')
+      }
+    }
   },
   toggleFavorite: async (imageId) => {
     const img = get().images.find((i) => i.id === imageId)
@@ -437,6 +446,7 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
   },
   deleteImage: async (imageId) => {
     const target = get().images.find((i) => i.id === imageId)
+    if (!target) return
     set({
       images: get().images.filter((i) => i.id !== imageId),
       imagesTotal: Math.max(0, get().imagesTotal - 1)
@@ -445,8 +455,14 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     const gen = useGenerationStore.getState()
     if (target && gen.viewingFilePath === target.filePath) gen.view(null)
     // 씬 상세의 명시적 삭제 — 파일까지 삭제 (히스토리 삭제와 달리)
-    await window.nais.invoke('images:delete', { id: imageId, deleteFile: true })
-    void gen.refreshHistory()
+    const sceneId = get().selectedId
+    try {
+      await window.nais.invoke('images:delete', { id: imageId, deleteFile: true })
+      void gen.refreshHistory()
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error), 'error')
+      if (sceneId != null && get().selectedId === sceneId) await get().loadImages(sceneId, true)
+    }
   },
   setFavoritesOnly: (v) => {
     if (v === get().favoritesOnly) return

@@ -70,16 +70,17 @@ public class NaisStoragePlugin extends Plugin {
     @PluginMethod public void chooseFolder(PluginCall call) {
         try {
             folderKey(call);
-            if (pickerOpen) { call.reject("A folder picker is already open"); return; }
+            if (pickerOpen || !DocumentPickerGate.acquire("folder")) { call.reject("A document picker is already open"); return; }
             pickerOpen = true;
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
             startActivityForResult(call, intent, "folderSelected");
-        } catch (Exception error) { pickerOpen = false; call.reject("Cannot open folder picker", error); }
+        } catch (Exception error) { if (pickerOpen) DocumentPickerGate.release("folder"); pickerOpen = false; call.reject("Cannot open folder picker", error); }
     }
 
     @ActivityCallback private void folderSelected(PluginCall call, ActivityResult result) {
+        DocumentPickerGate.release("folder");
         pickerOpen = false;
         if (call == null) return;
         if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {

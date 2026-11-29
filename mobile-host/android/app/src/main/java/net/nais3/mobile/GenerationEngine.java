@@ -37,6 +37,8 @@ final class GenerationEngine {
     private volatile boolean stopRequested;
     private volatile HttpURLConnection connection;
     private Observer observer;
+    private Runnable completion;
+    private Object serviceOwner;
 
     private GenerationEngine(Context context) throws Exception {
         this.context = context;
@@ -48,6 +50,10 @@ final class GenerationEngine {
         for (int i = 0; i < jobs().length(); i++) {
             JSONObject job = jobs().getJSONObject(i);
             String state = job.getString("state");
+            if (!state.equals("done") && job.optBoolean("cancelRequested")) {
+                job.put("state", "cancelled");
+                continue;
+            }
             if (!state.equals("done") && !state.equals("cancelled")) {
                 if (!state.equals("pending")) job.put("interrupted", true);
                 job.put("state", "pending");
@@ -144,7 +150,11 @@ final class GenerationEngine {
         emit();
     }
 
-    void stop() { stopRequested = true; HttpURLConnection active = connection; if (active != null) active.disconnect(); }
+    synchronized void stop(Object owner) {
+        if (serviceOwner != owner) return;
+        stopRequested = true;
+        HttpURLConnection active = connection; if (active != null) active.disconnect();
+    }
 
     synchronized void prepareResume() throws Exception {
         if (running) return;
@@ -155,13 +165,16 @@ final class GenerationEngine {
         persist();
     }
 
-    synchronized void start(Runnable finished) throws Exception {
+    synchronized void start(Object owner, Runnable finished) throws Exception {
+        completion = finished;
+        serviceOwner = owner;
         if (running) return;
         journal.put("recovered", false);
         persist();
         running = true;
         stopRequested = false;
         executor.execute(() -> {
+            boolean failedBatch = false;
             PowerManager.WakeLock lock = ((PowerManager) context.getSystemService(Context.POWER_SERVICE))
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NAIS3:Generation");
             try {
@@ -180,6 +193,7 @@ final class GenerationEngine {
                     emit();
                     try { execute(job); }
                     catch (Exception error) {
+                        failedBatch = true;
                         synchronized (this) {
                             job.put("state", job.optBoolean("cancelRequested") ? "cancelled" : "failed");
                             job.put("error", error.getMessage() == null ? "Generation interrupted" : error.getMessage());
@@ -188,25 +202,46 @@ final class GenerationEngine {
                         // Stop the batch after a failure; never blindly repeat a paid request.
                         break;
                     } finally { if (lock.isHeld()) lock.release(); emit(); }
-                    SystemClock.sleep(Math.max(600, Math.min(60000, job.optLong("delayMs", 600))));
+                    long deadline = SystemClock.elapsedRealtime() + Math.max(600, Math.min(60000, job.optLong("delayMs", 600)));
+                    while (!stopRequested && SystemClock.elapsedRealtime() < deadline) {
+                        boolean pending = false;
+                        synchronized (this) {
+                            for (int i = 0; i < jobs().length(); i++) if (jobs().getJSONObject(i).getString("state").equals("pending")) { pending = true; break; }
+                        }
+                        if (!pending) break;
+                        SystemClock.sleep(Math.min(100, Math.max(1, deadline - SystemClock.elapsedRealtime())));
+                    }
                 }
-            } catch (Exception error) { /* Persisted unfinished state is recovered on next launch. */ }
+            } catch (Exception error) { failedBatch = true; /* Persisted unfinished state is recovered on next launch. */ }
             finally {
-                running = false;
+                if (lock.isHeld()) lock.release();
                 synchronized (this) {
+                    running = false;
+                    boolean restarted = false;
                     try {
                         boolean unfinished = false;
+                        boolean pending = false;
                         for (int i = 0; i < jobs().length(); i++) {
                             String state = jobs().getJSONObject(i).getString("state");
                             if (state.equals("pending") || state.equals("failed")) unfinished = true;
+                            if (state.equals("pending")) pending = true;
                         }
                         journal.put("recovered", unfinished);
                         persist();
+                        // Jobs may arrive after the loop saw an empty queue but before teardown.
+                        if (pending && !stopRequested && !failedBatch) {
+                            start(serviceOwner, completion);
+                            restarted = true;
+                        }
                     } catch (Exception ignored) { }
+                    emit();
+                    if (!restarted) {
+                        Runnable callback = completion;
+                        completion = null;
+                        serviceOwner = null;
+                        if (callback != null) callback.run();
+                    }
                 }
-                if (lock.isHeld()) lock.release();
-                emit();
-                finished.run();
             }
         });
     }
@@ -217,6 +252,9 @@ final class GenerationEngine {
         if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Cannot prepare image receipt");
         AtomicFile receipt = new AtomicFile(new File(directory, job.getString("id") + ".png"));
         if (!receipt.getBaseFile().exists()) {
+            synchronized (this) {
+                if (stopRequested || job.optBoolean("cancelRequested")) throw new IllegalStateException("Generation cancelled before submission");
+            }
             HttpURLConnection request = (HttpURLConnection) new URL("https://image.novelai.net/ai/generate-image").openConnection();
             connection = request;
             request.setInstanceFollowRedirects(false);
@@ -227,6 +265,9 @@ final class GenerationEngine {
             request.setRequestProperty("Authorization", "Bearer " + job.getString("token"));
             request.setRequestProperty("Content-Type", "application/json");
             try {
+                synchronized (this) {
+                    if (stopRequested || job.optBoolean("cancelRequested")) throw new IllegalStateException("Generation cancelled before submission");
+                }
                 byte[] payload = job.getJSONObject("payload").toString().getBytes(StandardCharsets.UTF_8);
                 request.setFixedLengthStreamingMode(payload.length);
                 try (OutputStream output = request.getOutputStream()) { output.write(payload); }

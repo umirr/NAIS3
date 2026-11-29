@@ -118,6 +118,7 @@ interface GenerationState {
   cancelInpaint: () => void
 }
 
+let sourceReadSequence = 0
 export const useGenerationStore = create<GenerationState>((set, get) => ({
   request: DEFAULT_REQUEST,
   hydrated: false,
@@ -308,24 +309,38 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
     set({ viewingFilePath, viewPinned: viewingFilePath != null && active })
   },
   source: null,
-  setSource: (source) =>
+  setSource: (source) => {
+    sourceReadSequence++
     set({
       source,
       inpaintTarget: null,
       request: withoutTransientSource(get().request)
-    }),
+    })
+  },
   inpaintTarget: null,
   startInpaintFromPath: async (filePath) => {
-    const res = await window.nais.invoke('images:readForSource', { filePath })
+    const sequence = ++sourceReadSequence
+    let res
+    try {
+      res = await window.nais.invoke('images:readForSource', { filePath })
+    } catch (error) {
+      if (sequence === sourceReadSequence)
+        toast(error instanceof Error ? error.message : String(error), 'error')
+      return
+    }
+    if (sequence !== sourceReadSequence) return
     if ('error' in res) {
       toast(res.error, 'error')
       return
     }
     set({ inpaintTarget: { base64: res.base64, width: res.width, height: res.height } })
   },
-  startInpaintFromImage: (base64, width, height) =>
-    set({ inpaintTarget: { base64, width, height } }),
+  startInpaintFromImage: (base64, width, height) => {
+    sourceReadSequence++
+    set({ inpaintTarget: { base64, width, height } })
+  },
   editSourceMask: () => {
+    sourceReadSequence++
     const s = get().source
     if (!s) return
     set({
@@ -350,7 +365,10 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
       inpaintTarget: null
     })
   },
-  cancelInpaint: () => set({ inpaintTarget: null })
+  cancelInpaint: () => {
+    sourceReadSequence++
+    set({ inpaintTarget: null })
+  }
 }))
 
 /** 히스토리/파일에서 i2i 소스 설정 (마스크 없이). filePath 또는 base64+크기 */

@@ -158,6 +158,7 @@ interface MetadataState {
   applyToMain: (sel: Record<string, boolean>, options?: { vibeModel?: string }) => void
 }
 
+let metadataReadSequence = 0
 export const useMetadataStore = create<MetadataState>((set, get) => ({
   open: false,
   loading: false,
@@ -167,6 +168,7 @@ export const useMetadataStore = create<MetadataState>((set, get) => ({
   source: null,
 
   show: async (src) => {
+    const sequence = ++metadataReadSequence
     const imageSrc = src.base64
       ? src.base64.startsWith('data:')
         ? src.base64
@@ -175,17 +177,31 @@ export const useMetadataStore = create<MetadataState>((set, get) => ({
         ? imageUrl(src.filePath)
         : null
     set({ open: true, loading: true, meta: null, error: null, imageSrc, source: src })
-    const res = await window.nais.invoke('images:readMetadata', src)
+    let res
+    try {
+      res = await window.nais.invoke('images:readMetadata', src)
+    } catch (error) {
+      if (sequence !== metadataReadSequence) return
+      set({ open: false, loading: false })
+      toast(error instanceof Error ? error.message : String(error), 'error')
+      return
+    }
+    if (sequence !== metadataReadSequence) return
     if ('error' in res) {
       set({ open: false, loading: false })
       toast(res.error, 'error')
     } else set({ loading: false, meta: res.meta })
   },
-  close: () => set({ open: false }),
+  close: () => {
+    metadataReadSequence++
+    set({ open: false, loading: false })
+  },
 
   applyToMain: (sel, options) => {
     const m = get().meta
-    if (!m) return
+    if (!m || !get().open || get().loading) return
+    metadataReadSequence++
+    set({ open: false })
     const gen = useGenerationStore.getState()
     const patch = metadataRequestPatch(m, sel, gen.promptSplitEnabled)
 

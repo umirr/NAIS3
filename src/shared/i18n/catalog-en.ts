@@ -1,6 +1,8 @@
 import type { MessageCatalog } from './catalog-ko'
 
 export const EN = {
+  'mobile.waitForRestore': 'Wait for backup restoration before generating.',
+  'mobile.restoringWorkspace': 'Restoring workspace backup',
   'mobile.applyMetadataToPrompt': 'Apply to prompt',
   'mobile.imageActionUnavailable': 'Gray actions are not supported on mobile yet.',
   'mobile.resizePrompt': 'Resize prompt height',

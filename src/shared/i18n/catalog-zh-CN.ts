@@ -1,6 +1,8 @@
 import type { MessageCatalog } from './catalog-ko'
 
 export const ZH_CN = {
+  'mobile.waitForRestore': '请等待备份恢复完成后再生成。',
+  'mobile.restoringWorkspace': '正在恢复工作区备份',
   'mobile.applyMetadataToPrompt': '应用到提示词',
   'mobile.imageActionUnavailable': '灰色操作暂不支持移动设备。',
   'mobile.resizePrompt': '调整提示词高度',

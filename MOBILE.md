@@ -168,3 +168,27 @@ automatic-height read-only prompt fields. Applying metadata opens the prompt tab
 Component tests cover page separation and measured resizing/hidden-page behavior.
 The isolated browser preview timed out, so visual mobile layout remains unverified.
 
+
+## Repeated actions and asynchronous recovery (2026-11-29)
+
+Overlapping generation submissions, exports and identical create/delete operations share
+one in-flight result. Intentional parameter increments remain independent. Backup and
+folder pickers have a shared native exclusion gate. Restore displays a blocking status
+and rejects generation submissions until it finishes. Retry reuses verified staged
+library locations rather than copying them again; cancellation cleans uncommitted copies.
+
+Late metadata and inpaint reads cannot reopen closed editors or replace a newer selection.
+Scene loading releases its busy state after failure. Repeated image deletion cannot
+reduce the count twice, and failed deletion reloads the current scene. Imported native job
+IDs persist independently of the image catalog so deleted entries are not recreated by
+queue reconciliation. Backup restoration retains these local IDs.
+
+Native queue teardown checks for newly queued jobs before stopping. Service ownership
+prevents a stale service shutdown from stopping its replacement. Cancellation is checked
+again before submission and survives restart; a request already sent to the server may
+still finish. Failed paid requests are never automatically retried.
+
+Regression tests cover overlapping actions, stale responses, failed loads, repeated
+deletes and receipt reconciliation. CI also races the native picker gate and compiles and
+lints the APK. Actual Galaxy S21 lifecycle, file-provider behavior and authenticated image
+generation still require device verification; no paid API requests were made by tests.

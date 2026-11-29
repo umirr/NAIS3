@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import android.util.AtomicFile;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -26,23 +27,25 @@ import org.json.JSONObject;
 public class NaisBackupPlugin extends Plugin {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private boolean pickerOpen;
+    private static final java.util.concurrent.atomic.AtomicBoolean libraryBusy = new java.util.concurrent.atomic.AtomicBoolean();
     private static final Set<String> TABLES = new HashSet<>(Arrays.asList(
         "character_folders", "character_prompts", "fragment_folders", "fragments", "vibe_folders",
         "vibe_images", "charref_folders", "charref_images", "scene_presets", "gen_scenes",
         "prompt_presets", "library_stacks", "library_images"));
 
     @PluginMethod public void chooseArchive(PluginCall call) {
-        if (pickerOpen) { call.reject("A backup picker is already open"); return; }
+        if (pickerOpen || !DocumentPickerGate.acquire("backup")) { call.reject("A document picker is already open"); return; }
         pickerOpen = true;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("*/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivityForResult(call, intent, "archiveSelected"); }
-        catch (Exception error) { pickerOpen = false; call.reject("Cannot open backup picker", error); }
+        catch (Exception error) { DocumentPickerGate.release("backup"); pickerOpen = false; call.reject("Cannot open backup picker", error); }
     }
 
     @ActivityCallback private void archiveSelected(PluginCall call, ActivityResult result) {
+        DocumentPickerGate.release("backup");
         pickerOpen = false;
         if (call == null) return;
         if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
@@ -167,6 +170,7 @@ public class NaisBackupPlugin extends Plugin {
     @PluginMethod public void discardStage(PluginCall call) {
         String id = call.getString("stageId", "");
         if (!id.matches("[a-f0-9-]{36}")) { call.reject("Invalid backup stage"); return; }
+        if (!libraryBusy.compareAndSet(false, true)) { call.reject("A library restore operation is already running"); return; }
         io.execute(() -> {
             try {
                 File root = new File(getContext().getNoBackupFilesDir(), "backup-imports/" + id);
@@ -174,9 +178,25 @@ public class NaisBackupPlugin extends Plugin {
                 String recovery = new SecureSnapshot(getContext(), "before-import").read();
                 if ((workspace != null && workspace.contains("backup-imports/" + id)) ||
                     (recovery != null && recovery.contains("backup-imports/" + id))) throw new IOException("Backup stage is in use");
+                File receipt = new File(root, "library-output.json");
+                if (receipt.isFile()) {
+                    JSONObject record = readObject(receipt);
+                    JSONObject locations = record.getJSONObject("locations");
+                    Iterator<String> keys = locations.keys();
+                    while (keys.hasNext()) {
+                        String uri = locations.getString(keys.next());
+                        if ((workspace != null && workspace.contains(uri)) || (recovery != null && recovery.contains(uri))) throw new IOException("Restored library files are in use");
+                    }
+                    if (!record.isNull("folderUri")) {
+                        try {
+                            if (!DocumentsContract.deleteDocument(getContext().getContentResolver(), Uri.parse(record.getString("folderUri")))) throw new IOException("Cannot remove uncommitted restore folder");
+                        } catch (FileNotFoundException alreadyRemoved) { /* Nothing remains to discard. */ }
+                    }
+                }
                 remove(root);
                 call.resolve();
             } catch (Exception error) { call.reject("Cannot discard backup stage", error); }
+            finally { libraryBusy.set(false); }
         });
     }
 
@@ -188,6 +208,7 @@ public class NaisBackupPlugin extends Plugin {
     @PluginMethod public void stageLibraryImages(PluginCall call) {
         String id = call.getString("stageId", "");
         if (!id.matches("[a-f0-9-]{36}")) { call.reject("Invalid backup stage"); return; }
+        if (!libraryBusy.compareAndSet(false, true)) { call.reject("A library restore operation is already running"); return; }
         io.execute(() -> {
             Uri created = null;
             try {
@@ -198,6 +219,21 @@ public class NaisBackupPlugin extends Plugin {
                     .anyMatch(p -> p.getUri().equals(tree) && p.isReadPermission() && p.isWritePermission());
                 if (!writable) throw new IOException("Library folder access is unavailable");
                 File root = new File(getContext().getNoBackupFilesDir(), "backup-imports/" + id);
+                File receiptFile = new File(root, "library-output.json");
+                if (receiptFile.isFile()) {
+                    JSONObject record = readObject(receiptFile);
+                    if (!selected.equals(record.getString("destinationUri"))) throw new IOException("The library folder changed; cancel this restore and select the backup again");
+                    JSONObject savedLocations = record.getJSONObject("locations");
+                    Iterator<String> savedKeys = savedLocations.keys();
+                    while (savedKeys.hasNext()) {
+                        Uri saved = Uri.parse(savedLocations.getString(savedKeys.next()));
+                        try (android.content.res.AssetFileDescriptor descriptor = getContext().getContentResolver().openAssetFileDescriptor(saved, "r")) {
+                            if (descriptor == null) throw new IOException("A staged library image is unavailable");
+                        }
+                    }
+                    call.resolve(new JSObject().put("locations", record.getJSONObject("locations")).put("folderUri", record.get("folderUri")));
+                    return;
+                }
                 JSONObject manifest = readObject(new File(root, "manifest.json"));
                 JSONArray tables = manifest.getJSONArray("tables");
                 boolean hasLibrary = false;
@@ -240,12 +276,21 @@ public class NaisBackupPlugin extends Plugin {
                         }
                     }
                 }
+                JSONObject record = new JSONObject().put("destinationUri", selected).put("locations", locations)
+                    .put("folderUri", created == null ? JSONObject.NULL : created.toString());
+                AtomicFile receipt = new AtomicFile(receiptFile);
+                FileOutputStream receiptOutput = null;
+                try {
+                    receiptOutput = receipt.startWrite();
+                    receiptOutput.write(record.toString().getBytes(StandardCharsets.UTF_8));
+                    receipt.finishWrite(receiptOutput);
+                } catch (Exception error) { if (receiptOutput != null) receipt.failWrite(receiptOutput); throw error; }
                 call.resolve(new JSObject().put("locations", locations)
                     .put("folderUri", created == null ? JSONObject.NULL : created.toString()));
             } catch (Exception error) {
                 if (created != null) try { DocumentsContract.deleteDocument(getContext().getContentResolver(), created); } catch (Exception ignored) { }
                 call.reject("Cannot stage library images", error);
-            }
+            } finally { libraryBusy.set(false); }
         });
     }
     private static void check(String path, JSONObject checksums, JSONObject entries) throws Exception {

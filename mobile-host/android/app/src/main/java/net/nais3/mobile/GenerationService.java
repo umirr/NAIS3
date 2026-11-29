@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.IBinder;
 
 public class GenerationService extends Service {
+    private final Object owner = new Object();
     private static final String CHANNEL = "nais-generation";
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         NotificationManager manager = getSystemService(NotificationManager.class);
@@ -23,17 +24,17 @@ public class GenerationService extends Service {
             .setContentIntent(open).setOngoing(true).build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(33, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(33, notification);
-        try { GenerationEngine.get(this).start(() -> { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }); }
+        try { GenerationEngine.get(this).start(owner, () -> { if (stopSelfResult(startId)) stopForeground(STOP_FOREGROUND_REMOVE); }); }
         catch (Exception error) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
         return START_NOT_STICKY;
     }
     @Override public void onTimeout(int startId, int fgsType) {
-        try { GenerationEngine.get(this).stop(); } catch (Exception ignored) { }
+        try { GenerationEngine.get(this).stop(owner); } catch (Exception ignored) { }
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
     @Override public void onDestroy() {
-        try { GenerationEngine.get(this).stop(); } catch (Exception ignored) { }
+        try { GenerationEngine.get(this).stop(owner); } catch (Exception ignored) { }
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }

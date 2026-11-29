@@ -25,6 +25,7 @@ import { MobileSettingsPage, SettingsDialog } from './components/token-dialog'
 import { MobileShell } from './mobile/mobile-shell'
 import { MobileLibraryPage } from './mobile/library-page'
 import { isAndroid } from './mobile/native-storage'
+import { MobileOperationOverlay } from './mobile/operation-overlay'
 import { TextPromptHost } from './components/text-prompt-host'
 import { FragmentEditorDialog } from './components/fragment-editor-dialog'
 import { WebSearchMode } from './components/web-search-mode'
@@ -178,6 +179,7 @@ export default function App({ mobile = false }: { mobile?: boolean } = {}): Reac
         <TextPromptHost />
         <InpaintHost />
         <MetadataDialog />
+        <MobileOperationOverlay />
         <Toaster />
         <AnimatePresence>{!ready && <LoadingScreen key="loading" />}</AnimatePresence>
       </TooltipProvider>

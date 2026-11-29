@@ -49,6 +49,8 @@ export interface BrowserLibraryStack extends Omit<LibraryStack, 'coverUrl'> {
 export interface BrowserState {
   /** Original portable columns, including fields not edited by the mobile UI. */
   mobileBackupRows?: string
+  /** Native receipts already imported, retained after catalog deletions. */
+  mobileImportedJobIds?: string[]
   nextId: number
   settings: Record<string, string>
   accounts: BrowserAccount[]

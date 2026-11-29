@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { mobileActions, restoreInProgress, setRestoreInProgress } from './operation-state'
 import { useT } from '../lib/i18n'
 import { mutateBrowserState, readBrowserState } from '../browser/browser-db'
 import { nativeBackup, decodeNativeBackupStage, type NativeBackupStage } from './native-backup'
@@ -10,6 +11,7 @@ export function MobileBackupSettings(): React.JSX.Element {
   const [stage, setStage] = useState<NativeBackupStage | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const active = useRef(false)
   async function idle(): Promise<void> {
     const queue = await window.nais.invoke('queue:status', undefined)
     if (
@@ -21,6 +23,8 @@ export function MobileBackupSettings(): React.JSX.Element {
       throw new Error(t('mobile.finishQueueBeforeRestore'))
   }
   async function choose(): Promise<void> {
+    if (active.current || restoreInProgress()) return
+    active.current = true
     setBusy(true)
     setError('')
     let selected: NativeBackupStage | null = null
@@ -38,11 +42,18 @@ export function MobileBackupSettings(): React.JSX.Element {
         await nativeBackup.discardStage({ stageId: selected.stageId }).catch(() => undefined)
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
+      active.current = false
       setBusy(false)
     }
   }
   async function restore(): Promise<void> {
-    if (!stage?.stageId) return
+    if (!stage?.stageId || active.current || restoreInProgress()) return
+    if (mobileActions.has('queue:enqueue')) {
+      setError(t('mobile.finishQueueBeforeRestore'))
+      return
+    }
+    active.current = true
+    setRestoreInProgress(true)
     setBusy(true)
     setError('')
     try {
@@ -63,10 +74,14 @@ export function MobileBackupSettings(): React.JSX.Element {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
       setBusy(false)
+    } finally {
+      active.current = false
+      setRestoreInProgress(false)
     }
   }
   async function cancel(): Promise<void> {
-    if (!stage?.stageId) return
+    if (!stage?.stageId || active.current || restoreInProgress()) return
+    active.current = true
     setBusy(true)
     try {
       await nativeBackup.discardStage({ stageId: stage.stageId })
@@ -74,6 +89,7 @@ export function MobileBackupSettings(): React.JSX.Element {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
+      active.current = false
       setBusy(false)
     }
   }
