@@ -97,12 +97,21 @@ export function PromptEditor({
 }): React.JSX.Element {
   const t = useT()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const growRef = useRef<ReturnType<typeof autoGrowTextarea> | null>(null)
   useLayoutEffect(() => {
     const textarea = textareaRef.current
     const host = textarea?.closest<HTMLElement>('[data-prompt-editor]')
-    if (autoGrow && textarea && host) return autoGrowTextarea(textarea, host)
-    return undefined
-  }, [autoGrow, value])
+    if (!autoGrow || !textarea || !host) return
+    const grow = autoGrowTextarea(textarea, host)
+    growRef.current = grow
+    return () => {
+      growRef.current = null
+      grow()
+    }
+  }, [autoGrow])
+  useLayoutEffect(() => {
+    growRef.current?.resize()
+  }, [value])
   const mirrorRef = useRef<HTMLDivElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   // 검색 세대 — 이미 날아간(in-flight) 태그 검색의 스테일 결과가 뒤늦게 패널을 다시 여는 것 방지.
@@ -285,6 +294,12 @@ export function PromptEditor({
     // 캐시로 답할 수 있으면 디바운스·IPC 없이 즉시
     const cached = cachedTagSuggestions(query, TAG_SUGGESTION_LIMIT)
     if (cached) {
+      if (import.meta.env.VITE_MOBILE === '1') {
+        debounceRef.current = setTimeout(() => {
+          if (searchSeqRef.current === seq) showTags(cached)
+        }, 90)
+        return
+      }
       showTags(cached)
       return
     }

@@ -71,7 +71,8 @@ export function PromptTagHover({
     }
     const select = (): void =>
       setSelection((previous) =>
-        previous.start === ta.selectionStart && previous.end === ta.selectionEnd
+        (previous.start === previous.end && ta.selectionStart === ta.selectionEnd) ||
+        (previous.start === ta.selectionStart && previous.end === ta.selectionEnd)
           ? previous
           : { start: ta.selectionStart, end: ta.selectionEnd }
       )

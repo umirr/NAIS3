@@ -2,7 +2,7 @@
 export function autoGrowTextarea(
   textarea: HTMLTextAreaElement,
   host: HTMLElement = textarea
-): () => void {
+): (() => void) & { resize: () => void } {
   const previousHeight = host.style.height
   const previousOverflow = textarea.style.overflowY
   let width = -1
@@ -28,10 +28,11 @@ export function autoGrowTextarea(
   void document.fonts?.ready.then(() => {
     if (!disposed) resize()
   })
-  return () => {
+  const cleanup = (): void => {
     disposed = true
     observer.disconnect()
     host.style.height = previousHeight
     textarea.style.overflowY = previousOverflow
   }
+  return Object.assign(cleanup, { resize })
 }

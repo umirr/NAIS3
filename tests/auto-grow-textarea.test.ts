@@ -37,6 +37,10 @@ it('grows and shrinks with content, preserves page scrolling, and responds when 
   width = 280
   callback()
   expect(host.style.height).toBe('122px')
+  height = 240
+  cleanup.resize()
+  expect(host.style.height).toBe('242px')
+  expect(disconnect).not.toHaveBeenCalled()
   cleanup()
   expect(disconnect).toHaveBeenCalledOnce()
   expect(host.style.height).toBe('')
