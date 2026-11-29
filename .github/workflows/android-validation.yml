@@ -26,6 +26,12 @@ jobs:
       - run: pnpm --ignore-workspace install --frozen-lockfile --ignore-scripts
         working-directory: mobile-host
       - run: pnpm run typecheck:web
+      - name: Verify PC streamed ZIP compatibility
+        run: |
+          mkdir -p .cache/backup-regression
+          node -e 'const Zip=require("jszip"),fs=require("fs");const z=new Zip();z.file("assets/files/library_images/1.png","PC streamed image",{compression:"STORE"});z.generateAsync({type:"nodebuffer",streamFiles:true}).then(b=>fs.writeFileSync(".cache/backup-regression/pc.nais",b))'
+          javac -d .cache/backup-regression mobile-host/android/app/src/main/java/net/nais3/mobile/PcBackupArchive.java tests/PcBackupArchiveRegression.java
+          java -cp .cache/backup-regression net.nais3.mobile.PcBackupArchiveRegression .cache/backup-regression/pc.nais
       - run: pnpm exec vitest run tests/mobile-queue.test.ts tests/mobile-navigation.test.ts tests/scene-restore-links.test.ts tests/portable-nais-backup.test.ts tests/mobile-runtime.test.ts tests/mobile-tag-search.test.ts tests/mobile-restore-workspace.test.ts tests/native-backup.test.ts tests/mobile-backup-settings.test.ts tests/mobile-touch-height.test.ts tests/prompt-tag-menu.test.ts tests/image-context-menu.test.ts
       - run: pnpm exec vite build --config vite.mobile.config.ts
       - run: node node_modules/@capacitor/cli/bin/capacitor sync android

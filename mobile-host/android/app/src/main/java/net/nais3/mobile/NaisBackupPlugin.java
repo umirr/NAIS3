@@ -18,7 +18,6 @@ import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -52,6 +51,7 @@ public class NaisBackupPlugin extends Plugin {
         Uri uri = result.getData().getData();
         io.execute(() -> {
             File root = new File(getContext().getNoBackupFilesDir(), "backup-imports/" + UUID.randomUUID());
+            String phase = "opening archive";
             try {
                 if (!root.mkdirs()) throw new IOException("Cannot prepare backup staging");
                 JSONObject entries = new JSONObject();
@@ -59,10 +59,12 @@ public class NaisBackupPlugin extends Plugin {
                 int count = 0;
                 InputStream input = getContext().getContentResolver().openInputStream(uri);
                 if (input == null) throw new IOException("Cannot read selected backup");
-                try (ZipInputStream zip = new ZipInputStream(input)) {
-                    ZipEntry entry;
+                phase = "extracting archive";
+                try (PcBackupArchive zip = new PcBackupArchive(input, getContext().getCacheDir())) {
+                    Enumeration<? extends ZipEntry> archiveEntries = zip.entries();
                     byte[] buffer = new byte[32768];
-                    while ((entry = zip.getNextEntry()) != null) {
+                    while (archiveEntries.hasMoreElements()) {
+                        ZipEntry entry = archiveEntries.nextElement();
                         String name = entry.getName();
                         safePath(name);
                         if (++count > 100000 || entries.has(name)) throw new IOException("Too many or duplicate archive entries");
@@ -72,9 +74,9 @@ public class NaisBackupPlugin extends Plugin {
                         if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("Cannot stage backup entry");
                         MessageDigest digest = MessageDigest.getInstance("SHA-256");
                         long size = 0;
-                        try (OutputStream output = new FileOutputStream(file)) {
+                        try (InputStream entryInput = zip.open(entry); OutputStream output = new FileOutputStream(file)) {
                             int n;
-                            while ((n = zip.read(buffer)) != -1) {
+                            while ((n = entryInput.read(buffer)) != -1) {
                                 size += n; total += n;
                                 if (size > 256L * 1024 * 1024 || total > 8L * 1024 * 1024 * 1024) throw new IOException("Backup exceeds supported size");
                                 output.write(buffer, 0, n); digest.update(buffer, 0, n);
@@ -85,14 +87,18 @@ public class NaisBackupPlugin extends Plugin {
                         entries.put(name, new JSONObject().put("bytes", size).put("sha256", hash.toString()));
                     }
                 }
+                phase = "reading manifest";
+                if (!new File(root, "manifest.json").isFile()) throw new IOException("No manifest.json found; select a PC .nais ZIP backup");
                 JSONObject manifest = readObject(new File(root, "manifest.json"));
                 if (!manifest.getString("format").equals("NAIS") || !manifest.getString("app").equals("NAIS3") ||
                     manifest.getInt("formatVersion") != 1 || !manifest.getString("scope").equals("workspace")) throw new IOException("Unsupported workspace backup");
+                phase = "validating checksums";
                 JSONObject checksums = readObject(new File(root, "checksums.json"));
                 // Validate every declared entry, not only the assets currently represented in UI.
                 Iterator<String> keys = checksums.keys();
                 while (keys.hasNext()) check(keys.next(), checksums, entries);
                 check("data/settings.json", checksums, entries);
+                phase = "reading generation settings";
                 JSONObject settings = readObject(new File(root, "data/settings.json"));
                 Object params = settings.get("mainParams");
                 if (params != JSONObject.NULL && !(params instanceof String)) throw new IOException("Invalid generation settings");
@@ -104,6 +110,7 @@ public class NaisBackupPlugin extends Plugin {
                 long blobBytes = 0;
                 for (int i = 0; i < tables.length(); i++) {
                     String table = tables.getString(i);
+                    phase = "reading table " + table;
                     if (!TABLES.contains(table) || !seen.add(table)) throw new IOException("Invalid backup table");
                     String path = "data/tables/" + table + ".json";
                     check(path, checksums, entries);
@@ -147,7 +154,12 @@ public class NaisBackupPlugin extends Plugin {
                 }
                 call.resolve(new JSObject().put("cancelled", false).put("stageId", root.getName())
                     .put("tables", tableData).put("mainParams", params).put("locations", locations));
-            } catch (Exception error) { remove(root); call.reject("Cannot validate selected backup", error); }
+            } catch (Exception error) {
+                remove(root);
+                String detail = error.getMessage();
+                if (detail == null || detail.trim().isEmpty()) detail = error.getClass().getSimpleName();
+                call.reject("Cannot validate selected backup [" + phase + "]: " + detail, error);
+            }
         });
     }
 
