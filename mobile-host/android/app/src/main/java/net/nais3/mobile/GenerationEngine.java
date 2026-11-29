@@ -69,14 +69,25 @@ final class GenerationEngine {
         for (int i = 0; i < jobs().length(); i++) {
             JSONObject job = jobs().getJSONObject(i);
             String state = job.getString("state");
+            JSONObject publicRequest = new JSONObject(job.getJSONObject("request").toString());
+            JSONObject source = publicRequest.optJSONObject("source");
+            String kind = job.optString("kind", source != null && source.has("maskBase64") ? "inpaint" : "generated");
+            publicRequest.remove("source");
             JSONObject item = new JSONObject().put("id", job.getString("id"))
-                .put("request", job.getJSONObject("request"))
+                .put("request", publicRequest).put("kind", kind)
                 .put("state", state.equals("running") || state.equals("saving") || state.equals("downloaded") ? "generating" : state);
             if (job.has("filePath")) item.put("filePath", job.getString("filePath"));
             if (job.has("error")) item.put("error", job.getString("error"));
             items.put(item);
-            if (state.equals("done")) completed.put(new JSONObject(item.toString())
-                .put("payloadJson", job.getJSONObject("payload").toString()).put("createdAt", job.getString("createdAt")));
+            if (state.equals("done")) {
+                JSONObject metadataPayload = new JSONObject(job.getJSONObject("payload").toString());
+                JSONObject parameters = metadataPayload.optJSONObject("parameters");
+                if (parameters != null) {
+                    parameters.remove("image"); parameters.remove("mask");
+                }
+                completed.put(new JSONObject(item.toString()).put("payloadJson", metadataPayload.toString())
+                    .put("createdAt", job.getString("createdAt")));
+            }
         }
         return new JSONObject().put("items", items).put("running", running).put("delayMs", 600)
             .put("recovered", journal.optBoolean("recovered")).put("completed", completed);
@@ -272,6 +283,12 @@ final class GenerationEngine {
             timestamp.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
             job.put("createdAt", timestamp.format(new java.util.Date()));
             job.put("state", "done");
+            JSONObject completedRequest = job.getJSONObject("request");
+            JSONObject completedSource = completedRequest.optJSONObject("source");
+            job.put("kind", completedSource != null && completedSource.has("maskBase64") ? "inpaint" : job.optString("kind", "generated"));
+            completedRequest.remove("source");
+            JSONObject completedParameters = job.getJSONObject("payload").optJSONObject("parameters");
+            if (completedParameters != null) { completedParameters.remove("image"); completedParameters.remove("mask"); }
             job.remove("error");
             job.remove("token");
             persist();

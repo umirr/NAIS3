@@ -8,6 +8,12 @@ export interface NativeFolderEntry {
   size: number
 }
 export interface NativeStorage {
+  prepareInpaint(options: {
+    imageBase64: string
+    maskBase64: string
+    width: number
+    height: number
+  }): Promise<{ imageBase64: string; maskBase64: string }>
   readSnapshot(): Promise<{ value: string | null }>
   writeSnapshot(options: { value: string; backupBeforeWrite?: boolean }): Promise<void>
   chooseFolder(options: { key: FolderPurpose }): Promise<{ cancelled: boolean; uri?: string }>

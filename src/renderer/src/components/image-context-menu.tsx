@@ -149,7 +149,7 @@ export function ImageContextMenu({
             <ContextMenuItem disabled title={t('mobile.imageActionUnavailable')}>
               <ImageIcon size={13} /> I2I
             </ContextMenuItem>
-            <ContextMenuItem disabled title={t('mobile.imageActionUnavailable')}>
+            <ContextMenuItem onSelect={() => void startInpaint(filePath)}>
               <Layers size={13} /> {t('ui.inpaint')}
             </ContextMenuItem>
             <ContextMenuItem disabled title={t('mobile.imageActionUnavailable')}>

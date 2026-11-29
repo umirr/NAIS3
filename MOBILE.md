@@ -139,3 +139,20 @@ Regenerate/metadata/seed actions retain existing metadata errors for images with
 indexed metadata. Height controls and existing menu tests pass; Android hardware scroll,
 long-press selection and the reported flicker still require real-device verification.
 
+
+## Mobile image actions (2026-11-29)
+
+PC ZIP import now reads the archive central directory for streamed STORED entries.
+Metadata reads PNG text/compressed/international and alpha-channel representations
+directly from library files, with generated payload fallback. Export preserves original
+PNG/JPEG/WebP bytes through a separate folder choice.
+
+Inpainting connects native-file reading, the existing touch mask editor, native image
+resizing and binary 8px mask blocks, model conversion and the foreground ZIP queue.
+Empty masks and invalid dimensions/parameters are rejected. Spending guards, when
+enabled, block mobile inpainting until native enforcement exists. Reference-enabled
+requests and plain i2i remain blocked. Completed jobs omit large source/mask bytes from
+workspace metadata and public queue events. The original data is retained only while
+needed by unfinished jobs. Native bitmap processing, touch gestures and authenticated
+NovelAI generation still need device verification. No API request was made in testing.
+

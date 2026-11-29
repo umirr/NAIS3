@@ -187,4 +187,13 @@ public class NaisStoragePlugin extends Plugin {
             }
         });
     }
+
+    @PluginMethod public void prepareInpaint(PluginCall call) {
+        io.execute(() -> {
+            try {
+                call.resolve(InpaintImages.prepare(call.getString("imageBase64"), call.getString("maskBase64"),
+                    call.getInt("width", 0), call.getInt("height", 0)));
+            } catch (Exception error) { call.reject("Cannot prepare inpaint images: " + error.getMessage(), error); }
+        });
+    }
 }

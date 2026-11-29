@@ -18,10 +18,17 @@ import { configureGateway } from '../browser/install-browser-api'
 import { isAndroid, nativeImageUrl, nativeStorage } from './native-storage'
 import { searchMobileTags } from './tag-search'
 import { readMobileMetadata, readMobileImage } from './png-metadata'
+import { prepareMobileInpaint } from './inpaint-request'
+import { anlasGuardEnabled, readAnlasGuardSettings } from '@shared/anlas-guard'
 
 interface NativeQueueStatus extends QueueStatus {
   recovered: boolean
-  completed: (QueueItem & { payloadJson: string; createdAt: string; filePath: string })[]
+  completed: (QueueItem & {
+    payloadJson: string
+    createdAt: string
+    filePath: string
+    kind?: string
+  })[]
 }
 interface NativeGeneration {
   status(): Promise<NativeQueueStatus>
@@ -57,7 +64,7 @@ export async function installMobileRuntime(): Promise<void> {
               filePath: path,
               thumbnail: '',
               base64: '',
-              kind: job.request.sceneId == null ? 'generated' : 'scene',
+              kind: job.request.sceneId == null ? (job.kind ?? 'generated') : 'scene',
               seed: job.request.seed,
               createdAt: job.createdAt,
               payloadJson: job.payloadJson,
@@ -131,6 +138,31 @@ export async function installMobileRuntime(): Promise<void> {
   })
 
   async function invoke(channel: keyof IpcInvokeMap, request: unknown): Promise<unknown> {
+    if (channel === 'images:readForSource') {
+      const { filePath } = request as IpcInvokeMap['images:readForSource']['req']
+      try {
+        const bytes = await readMobileImage(filePath)
+        const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes).buffer]))
+        try {
+          if (bitmap.width * bitmap.height > 32 * 1024 * 1024)
+            throw new Error('Image dimensions exceed supported size')
+          const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+          const context = canvas.getContext('2d')
+          if (!context) throw new Error('Cannot open image for mask editing')
+          context.drawImage(bitmap, 0, 0)
+          const blob = await canvas.convertToBlob({ type: 'image/png' })
+          const data = new Uint8Array(await blob.arrayBuffer())
+          let binary = ''
+          for (let i = 0; i < data.length; i += 8192)
+            binary += String.fromCharCode(...data.subarray(i, i + 8192))
+          return { base64: btoa(binary), width: bitmap.width, height: bitmap.height }
+        } finally {
+          bitmap.close()
+        }
+      } catch (error) {
+        return { error: error instanceof Error ? error.message : String(error) }
+      }
+    }
     if (channel === 'images:saveAs') {
       const { filePath } = request as IpcInvokeMap['images:saveAs']['req']
       const bytes = await readMobileImage(filePath)
@@ -164,7 +196,7 @@ export async function installMobileRuntime(): Promise<void> {
       }
       return base.invoke(channel, input)
     }
-    if (channel === 'app:version') return { version: '1.3-android-development' }
+    if (channel === 'app:version') return { version: '1.4-android-development' }
     if (channel === 'db:status') return { version: 1, path: 'Android private workspace' }
     if (channel === 'queue:status') {
       const status = await generation.status()
@@ -191,16 +223,30 @@ export async function installMobileRuntime(): Promise<void> {
       if (
         state.vibes.some((item) => item.enabled) ||
         state.charRefs.some((item) => item.enabled) ||
-        input.request.source
+        (input.request.source && !input.request.source.maskBase64)
       ) {
         return { ids: [], blocked: '모바일 레퍼런스·이미지 입력 처리가 아직 연결되지 않았습니다.' }
       }
       const count = Math.floor(input.count)
       if (!Number.isSafeInteger(count) || count < 1 || count > 1000)
         throw new Error('Invalid generation batch size')
+      if (
+        input.request.source &&
+        anlasGuardEnabled(readAnlasGuardSettings((key) => state.settings[key]))
+      )
+        return {
+          ids: [],
+          blocked:
+            '모바일 인페인트는 사용량 보호 설정을 아직 처리하지 못하므로 이 요청을 보내지 않았습니다.'
+        }
+      const sourceRequest = input.request.source
+        ? await prepareMobileInpaint(input.request, (options) =>
+            nativeStorage.prepareInpaint(options)
+          )
+        : input.request
       const jobs = Array.from({ length: count }, (_, index) => {
         const request: GenerationRequest = applyRandomCharacterPrompt(
-          { ...input.request, seed: (input.request.seed + index) >>> 0 },
+          { ...sourceRequest, seed: (input.request.seed + index) >>> 0 },
           input.randomCharacterPrompts ?? []
         )
         const prepared = preprocessRequest(request, browserFragmentSource(state))
@@ -211,7 +257,17 @@ export async function installMobileRuntime(): Promise<void> {
           destinationUri,
           delayMs: Number(state.settings.gen_delay_ms) || 600,
           payload: buildGenerateImagePayload(prepared, {
-            transparentBackground: request.transparentBackground
+            transparentBackground: request.transparentBackground,
+            i2i: request.source
+              ? {
+                  imageBase64: request.source.imageBase64,
+                  maskBase64: request.source.maskBase64,
+                  strength: request.source.strength,
+                  noise: request.source.noise,
+                  extraNoiseSeed: Math.max(0, request.seed - 1),
+                  colorCorrect: false
+                }
+              : undefined
           })
         }
       })
