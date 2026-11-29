@@ -1,4 +1,5 @@
 export const KO = {
+  'mobile.imageActionUnavailable': '회색 항목은 아직 모바일에서 지원하지 않습니다.',
   'mobile.resizePrompt': '프롬프트 높이 조절',
   'mobile.expandPrompt': '프롬프트 영역 늘리기',
   'mobile.shrinkPrompt': '프롬프트 영역 줄이기',

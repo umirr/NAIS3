@@ -1,6 +1,7 @@
 import type { MessageCatalog } from './catalog-ko'
 
 export const ZH_CN = {
+  'mobile.imageActionUnavailable': '灰色操作暂不支持移动设备。',
   'mobile.resizePrompt': '调整提示词高度',
   'mobile.expandPrompt': '增大提示词区域',
   'mobile.shrinkPrompt': '缩小提示词区域',

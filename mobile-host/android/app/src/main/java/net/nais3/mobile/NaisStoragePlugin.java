@@ -168,7 +168,9 @@ public class NaisStoragePlugin extends Plugin {
                 if (data == null) throw new IllegalArgumentException("Missing image bytes");
                 byte[] bytes = Base64.decode(data, Base64.DEFAULT);
                 Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-                created = DocumentsContract.createDocument(getContext().getContentResolver(), parent, "image/png", name);
+                String mime = call.getString("mime", "image/png");
+                if (!mime.equals("image/png") && !mime.equals("image/jpeg") && !mime.equals("image/webp")) throw new IllegalArgumentException("Unsupported image type");
+                created = DocumentsContract.createDocument(getContext().getContentResolver(), parent, mime, name);
                 if (created == null) throw new IllegalStateException("Cannot create image");
                 try (OutputStream output = getContext().getContentResolver().openOutputStream(created, "w")) {
                     if (output == null) throw new IllegalStateException("Cannot open image output");

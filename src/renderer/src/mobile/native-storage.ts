@@ -13,7 +13,12 @@ export interface NativeStorage {
   chooseFolder(options: { key: FolderPurpose }): Promise<{ cancelled: boolean; uri?: string }>
   getFolders(): Promise<Record<Exclude<FolderPurpose, 'export'>, string | null>>
   listFolder(options: { uri: string }): Promise<{ entries: NativeFolderEntry[] }>
-  writeImage(options: { uri: string; name: string; base64: string }): Promise<{ uri: string }>
+  writeImage(options: {
+    uri: string
+    name: string
+    base64: string
+    mime?: string
+  }): Promise<{ uri: string }>
 }
 
 export const nativeStorage = registerPlugin<NativeStorage>('NaisStorage')

@@ -1,6 +1,7 @@
 import type { MessageCatalog } from './catalog-ko'
 
 export const EN = {
+  'mobile.imageActionUnavailable': 'Gray actions are not supported on mobile yet.',
   'mobile.resizePrompt': 'Resize prompt height',
   'mobile.expandPrompt': 'Expand prompt area',
   'mobile.shrinkPrompt': 'Shrink prompt area',

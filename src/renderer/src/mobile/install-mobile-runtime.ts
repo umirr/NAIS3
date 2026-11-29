@@ -17,6 +17,7 @@ import { mutateBrowserState, nextBrowserId, readBrowserState } from '../browser/
 import { configureGateway } from '../browser/install-browser-api'
 import { isAndroid, nativeImageUrl, nativeStorage } from './native-storage'
 import { searchMobileTags } from './tag-search'
+import { readMobileMetadata, readMobileImage } from './png-metadata'
 
 interface NativeQueueStatus extends QueueStatus {
   recovered: boolean
@@ -130,7 +131,40 @@ export async function installMobileRuntime(): Promise<void> {
   })
 
   async function invoke(channel: keyof IpcInvokeMap, request: unknown): Promise<unknown> {
-    if (channel === 'app:version') return { version: '1.2-android-development' }
+    if (channel === 'images:saveAs') {
+      const { filePath } = request as IpcInvokeMap['images:saveAs']['req']
+      const bytes = await readMobileImage(filePath)
+      const png = bytes[0] === 137 && bytes[1] === 80
+      const jpg = bytes[0] === 255 && bytes[1] === 216
+      const webp =
+        new TextDecoder().decode(bytes.subarray(0, 4)) === 'RIFF' &&
+        new TextDecoder().decode(bytes.subarray(8, 12)) === 'WEBP'
+      if (!png && !jpg && !webp) throw new Error('Unsupported image type')
+      const target = await nativeStorage.chooseFolder({ key: 'export' })
+      if (target.cancelled || !target.uri) return { saved: false }
+      let binary = ''
+      for (let i = 0; i < bytes.length; i += 8192)
+        binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
+      const extension = png ? 'png' : jpg ? 'jpg' : 'webp'
+      await nativeStorage.writeImage({
+        uri: target.uri,
+        name: `nais3-${Date.now()}.${extension}`,
+        base64: btoa(binary),
+        mime: png ? 'image/png' : jpg ? 'image/jpeg' : 'image/webp'
+      })
+      return { saved: true }
+    }
+    if (channel === 'images:readMetadata') {
+      const input = request as IpcInvokeMap['images:readMetadata']['req']
+      try {
+        const meta = input.filePath ? await readMobileMetadata(input.filePath) : null
+        if (meta) return { meta }
+      } catch {
+        /* Generated images can still use the durable payload record. */
+      }
+      return base.invoke(channel, input)
+    }
+    if (channel === 'app:version') return { version: '1.3-android-development' }
     if (channel === 'db:status') return { version: 1, path: 'Android private workspace' }
     if (channel === 'queue:status') {
       const status = await generation.status()

@@ -56,6 +56,19 @@ export function ImageContextMenu({
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent>
         <RegenerateMenuItem filePath={filePath} />
+        {mobile && (
+          <ContextMenuItem
+            onSelect={async () => {
+              try {
+                await window.nais.invoke('images:saveAs', { filePath })
+              } catch (error) {
+                toast(error instanceof Error ? error.message : String(error), 'error')
+              }
+            }}
+          >
+            <Download size={13} className="text-hue-emerald" /> {t('ui.saveAs')}
+          </ContextMenuItem>
+        )}
         {!mobile && (
           <>
             <ContextMenuItem onSelect={() => void setI2iSource(filePath)}>
@@ -130,6 +143,34 @@ export function ImageContextMenu({
           </>
         )}
         {extra}
+        {mobile && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem disabled title={t('mobile.imageActionUnavailable')}>
+              <ImageIcon size={13} /> I2I
+            </ContextMenuItem>
+            <ContextMenuItem disabled title={t('mobile.imageActionUnavailable')}>
+              <Layers size={13} /> {t('ui.inpaint')}
+            </ContextMenuItem>
+            <ContextMenuItem disabled title={t('mobile.imageActionUnavailable')}>
+              <Copy size={13} /> {t('ui.copyImage')}
+            </ContextMenuItem>
+            {!hideLibraryAdd && (
+              <ContextMenuItem disabled title={t('mobile.imageActionUnavailable')}>
+                <Library size={13} /> {t('ui.addToLibrary')}
+              </ContextMenuItem>
+            )}
+            <ContextMenuItem disabled title={t('mobile.imageActionUnavailable')}>
+              <Sparkles size={13} /> {t('ui.addAsVibeReference')}
+            </ContextMenuItem>
+            <ContextMenuItem disabled title={t('mobile.imageActionUnavailable')}>
+              <ImageUp size={13} /> {t('ui.addAsCharacterReference')}
+            </ContextMenuItem>
+            <p className="max-w-64 px-3 py-2 text-xs text-muted">
+              {t('mobile.imageActionUnavailable')}
+            </p>
+          </>
+        )}
         {onDelete && (
           <>
             <ContextMenuSeparator />
