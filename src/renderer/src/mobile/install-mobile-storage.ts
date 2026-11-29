@@ -1,4 +1,5 @@
 import { configureWorkspaceStorage, type BrowserState } from '../browser/browser-db'
+import { cachedSnapshotStorage } from './snapshot-cache'
 import { isAndroid, nativeStorage } from './native-storage'
 
 export async function installMobileStorage(): Promise<void> {
@@ -11,22 +12,11 @@ export async function installMobileStorage(): Promise<void> {
       throw new Error('Invalid saved mobile workspace')
     }
   }
-  configureWorkspaceStorage({
-    async read() {
-      const { value } = await nativeStorage.readSnapshot()
-      if (value === null) return null
-      const parsed = JSON.parse(value) as BrowserState
-      if (
-        !Number.isSafeInteger(parsed.nextId) ||
-        !parsed.settings ||
-        !Array.isArray(parsed.images)
-      ) {
-        throw new Error('Invalid saved mobile workspace')
+  configureWorkspaceStorage(
+    cachedSnapshotStorage(initial.value, {
+      async write(value, options) {
+        await nativeStorage.writeSnapshot({ value, ...options })
       }
-      return parsed
-    },
-    async write(state, options) {
-      await nativeStorage.writeSnapshot({ value: JSON.stringify(state), ...options })
-    }
-  })
+    })
+  )
 }
