@@ -74,7 +74,7 @@ export function SceneMode({ mobile = false }: { mobile?: boolean } = {}): React.
 }
 
 /** NAIS2식 프리셋 드롭다운 — 현재 프리셋 표시 + 전환/추가/이름변경/삭제 */
-function PresetDropdown(): React.JSX.Element {
+function PresetDropdown({ mobile = false }: { mobile?: boolean } = {}): React.JSX.Element {
   const presets = useScenesStore((s) => s.presets)
   const activePresetId = useScenesStore((s) => s.activePresetId)
   const setActivePreset = useScenesStore((s) => s.setActivePreset)
@@ -97,7 +97,12 @@ function PresetDropdown(): React.JSX.Element {
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button className="flex h-8 min-w-52 items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-[13px] font-medium hover:bg-surface-2">
+          <button
+            className={cn(
+              'flex items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-[13px] font-medium hover:bg-surface-2',
+              mobile ? 'h-11 min-w-0 flex-1' : 'h-8 min-w-52'
+            )}
+          >
             <span className="min-w-0 flex-1 truncate text-left">
               {active?.name ?? t('ui.preset')}
             </span>
@@ -307,11 +312,13 @@ function IconBtn({
   icon,
   tip,
   active,
-  onClick
+  onClick,
+  mobile = false
 }: {
   icon: React.ReactNode
   tip: string
   active?: boolean
+  mobile?: boolean
   onClick: () => void
 }): React.JSX.Element {
   return (
@@ -322,7 +329,8 @@ function IconBtn({
           aria-label={tip}
           aria-pressed={active === undefined ? undefined : active}
           className={cn(
-            'grid size-8 place-items-center rounded-md transition-colors',
+            'grid place-items-center rounded-md transition-colors',
+            mobile ? 'size-11 shrink-0' : 'size-8',
             active ? 'bg-accent text-on-accent' : 'text-muted hover:bg-surface-2 hover:text-ink'
           )}
         >
@@ -410,10 +418,34 @@ function SceneGrid({ mobile = false }: { mobile?: boolean }): React.JSX.Element 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface">
-      {/* 툴바 — 한 행: 프리셋 드롭다운 + 아이콘(툴팁) */}
-      <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
-        <PresetDropdown />
-        <CastSelector />
+      {/* 모바일 첫 행은 프리셋과 일괄 예약/취소, 나머지 도구는 다음 행에 배치 */}
+      <div
+        className={cn(
+          'flex items-center gap-1 border-b border-line px-2 py-1.5',
+          mobile && 'flex-wrap'
+        )}
+      >
+        <div className={mobile ? 'flex w-full items-center gap-1' : 'contents'}>
+          <PresetDropdown mobile={mobile} />
+          {mobile ? (
+            <>
+              <IconBtn
+                mobile
+                icon={<CalendarPlus size={18} />}
+                tip={t('ui.queue1ForAll')}
+                onClick={() => void adjustReserveAll(1)}
+              />
+              <IconBtn
+                mobile
+                icon={<CalendarX size={18} />}
+                tip={t('ui.cancelAllQueued')}
+                onClick={() => void clearReserveAll()}
+              />
+            </>
+          ) : (
+            <CastSelector />
+          )}
+        </div>
         <div className="mx-1 h-5 w-px bg-line" />
         <IconBtn icon={<FileDown size={16} />} tip={t('ui.exportJson')} onClick={exportJson} />
         <IconBtn icon={<FileUp size={16} />} tip={t('ui.importJson')} onClick={importJson} />
@@ -431,16 +463,20 @@ function SceneGrid({ mobile = false }: { mobile?: boolean }): React.JSX.Element 
 
         <div className="flex-1" />
 
-        <IconBtn
-          icon={<CalendarPlus size={16} />}
-          tip={t('ui.queue1ForAll')}
-          onClick={() => void adjustReserveAll(1)}
-        />
-        <IconBtn
-          icon={<CalendarX size={16} />}
-          tip={t('ui.cancelAllQueued')}
-          onClick={() => void clearReserveAll()}
-        />
+        {!mobile && (
+          <>
+            <IconBtn
+              icon={<CalendarPlus size={16} />}
+              tip={t('ui.queue1ForAll')}
+              onClick={() => void adjustReserveAll(1)}
+            />
+            <IconBtn
+              icon={<CalendarX size={16} />}
+              tip={t('ui.cancelAllQueued')}
+              onClick={() => void clearReserveAll()}
+            />
+          </>
+        )}
         <div className="mx-1 h-5 w-px bg-line" />
         {/* 카드 비율: 세로/가로/정사각 (해상도와 무관하게 고정) */}
         <IconBtn
