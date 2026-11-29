@@ -66,6 +66,7 @@ export function MobileBackupSettings(): React.JSX.Element {
       await mutateBrowserState(
         (current) => {
           Object.assign(current, restoreMobileWorkspace(current, backup, locations, nativeImageUrl))
+          current.mobileRestoreStageId = stage.stageId
         },
         { backupBeforeWrite: true }
       )

@@ -176,8 +176,8 @@ public class NaisBackupPlugin extends Plugin {
                 File root = new File(getContext().getNoBackupFilesDir(), "backup-imports/" + id);
                 String workspace = new SecureSnapshot(getContext()).read();
                 String recovery = new SecureSnapshot(getContext(), "before-import").read();
-                if ((workspace != null && workspace.contains("backup-imports/" + id)) ||
-                    (recovery != null && recovery.contains("backup-imports/" + id))) throw new IOException("Backup stage is in use");
+                if ((workspace != null && (workspace.contains("backup-imports/" + id) || id.equals(new JSONObject(workspace).optString("mobileRestoreStageId")))) ||
+                    (recovery != null && (recovery.contains("backup-imports/" + id) || id.equals(new JSONObject(recovery).optString("mobileRestoreStageId"))))) throw new IOException("Backup stage is in use");
                 File receipt = new File(root, "library-output.json");
                 if (receipt.isFile()) {
                     JSONObject record = readObject(receipt);

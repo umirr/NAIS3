@@ -51,6 +51,7 @@ export interface BrowserState {
   mobileBackupRows?: string
   /** Native receipts already imported, retained after catalog deletions. */
   mobileImportedJobIds?: string[]
+  mobileRestoreStageId?: string
   nextId: number
   settings: Record<string, string>
   accounts: BrowserAccount[]
