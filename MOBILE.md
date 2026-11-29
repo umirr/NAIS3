@@ -156,3 +156,15 @@ workspace metadata and public queue events. The original data is retained only w
 needed by unfinished jobs. Native bitmap processing, touch gestures and authenticated
 NovelAI generation still need device verification. No API request was made in testing.
 
+
+## Separate prompt page and mobile metadata (2026-11-29)
+
+The user requested the current application/install approach remain unchanged. Signing
+configuration and applicationId are unchanged. Five bottom tabs now separate generation
+from prompts, while preserving mounted drafts. Main and scene prompt editors grow with
+content and available width; manual height controls are removed from these pages.
+The metadata dialog uses one vertical content column, wrapping parameter values and
+automatic-height read-only prompt fields. Applying metadata opens the prompt tab.
+Component tests cover page separation and measured resizing/hidden-page behavior.
+The isolated browser preview timed out, so visual mobile layout remains unverified.
+

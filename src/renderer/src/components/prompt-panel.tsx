@@ -39,6 +39,7 @@ import { useLayoutStore } from '../stores/layout-store'
 import { useCharRefsStore, useVibesStore } from '../stores/refs-store'
 import { useScenesStore } from '../stores/scenes-store'
 import { PromptEditor } from './prompt-editor'
+import { cn } from '../lib/utils'
 import { PromptPresetBar } from './prompt-preset-bar'
 import { CharacterOverlay } from './character-overlay'
 import { FragmentOverlay } from './fragment-overlay'
@@ -49,7 +50,10 @@ import { SOURCE_BANNER_HEIGHT, SourceBanner } from './source-banner'
 import { Button } from './ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
-export function PromptPanel(): React.JSX.Element {
+export function PromptPanel({
+  mobileSection
+}: { mobileSection?: 'prompt' | 'generation' } = {}): React.JSX.Element {
+  const autoLayout = mobileSection !== undefined
   const t = useT()
   const request = useGenerationStore((s) => s.request)
   const patch = useGenerationStore((s) => s.patchRequest)
@@ -253,256 +257,282 @@ export function PromptPanel(): React.JSX.Element {
   }
 
   return (
-    <aside className="relative flex h-full w-full flex-col gap-3 rounded-xl border border-line bg-surface p-3">
+    <aside
+      className={cn(
+        'relative flex w-full flex-col gap-3 rounded-xl border border-line bg-surface p-3',
+        !autoLayout && 'h-full'
+      )}
+    >
       {/* 상단 여백을 창 드래그 영역으로 (프롬프트 영역 위) */}
       <div className="drag absolute inset-x-0 top-0 h-3" />
       {/* 오버레이는 프롬프트 영역만 덮는다 — 하단 버튼들은 항상 접근 가능 (NAIS2 2.0.7 교훈)
           셸 하나가 열림/닫힘만 애니메이션하고 내용은 즉시 전환 — 오버레이 간 전환 깜빡임 방지 */}
-      <div ref={promptAreaRef} className="relative flex min-h-0 flex-1 flex-col gap-2">
-        <AnimatePresence>
-          {(charOverlayOpen || fragOverlayOpen || vibeOverlayOpen || crefOverlayOpen) && (
-            <motion.div
-              key="overlay-shell"
-              className="absolute -inset-1 z-10 rounded-lg bg-surface p-1"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 10 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {charOverlayOpen ? (
-                <CharacterOverlay />
-              ) : fragOverlayOpen ? (
-                <FragmentOverlay />
-              ) : vibeOverlayOpen ? (
-                // key로 vibe↔charref 전환 시 리마운트 → 카드 등장 애니메이션 방지 (캐릭터/조각과 동일하게 빠릿)
-                <RefOverlay key="vibe" kind="vibe" />
-              ) : (
-                <RefOverlay key="charref" kind="charref" />
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <AnimatePresence>
-          {source && (
-            <motion.div
-              key="source-banner"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: SOURCE_BANNER_HEIGHT, opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="shrink-0 overflow-hidden"
-            >
-              <SourceBanner />
-            </motion.div>
-          )}
-        </AnimatePresence>
-        {/* 프롬프트 프리셋 — 포지티브 프롬프트 위 */}
-        <PromptPresetBar />
+      {mobileSection !== 'generation' && (
         <div
-          className={'flex min-h-0 flex-col gap-1 ' + (posCollapsed ? 'flex-none' : 'min-h-9')}
-          style={
-            bothOpen
-              ? { flexGrow: posRatio, flexBasis: 0 }
-              : !posCollapsed
-                ? { flexGrow: 1 }
-                : undefined
-          }
+          data-mobile-prompt-flow={autoLayout ? '' : undefined}
+          ref={promptAreaRef}
+          className="relative flex min-h-0 flex-1 flex-col gap-2"
         >
-          <CollapseHeader
-            label="ui.prompt"
-            collapsed={posCollapsed}
-            onToggle={() => setPosCollapsed((v) => !v)}
-            action={
-              <div className="flex items-center gap-1">
-                {promptSplitEnabled && <TokenBadge tokens={tokenTotals.pos} limit={tokenLimit} />}
-                <SyntaxHelp />
-              </div>
-            }
-          />
-          {!posCollapsed &&
-            (promptSplitEnabled ? (
-              <SplitPromptFields
-                parts={request.promptParts ?? { base: request.prompt, additional: '', detail: '' }}
-                onChange={patchPromptParts}
-              />
-            ) : (
-              <PromptEditor
-                className="min-h-0 flex-1"
-                value={request.prompt}
-                tokensOverride={tokenTotals.pos}
-                tokenLimit={tokenLimit}
-                placeholder={t('ui.value1girlTagAutocompleteFragment')}
-                onValueChange={(v) => patch({ prompt: v })}
-              />
-            ))}
-        </div>
-        {/* 세로 비율 조절 스플리터 (둘 다 펼쳐졌을 때만) */}
-        {bothOpen && (
+          <AnimatePresence>
+            {(charOverlayOpen || fragOverlayOpen || vibeOverlayOpen || crefOverlayOpen) && (
+              <motion.div
+                key="overlay-shell"
+                className="absolute -inset-1 z-10 rounded-lg bg-surface p-1"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 10 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {charOverlayOpen ? (
+                  <CharacterOverlay />
+                ) : fragOverlayOpen ? (
+                  <FragmentOverlay />
+                ) : vibeOverlayOpen ? (
+                  // key로 vibe↔charref 전환 시 리마운트 → 카드 등장 애니메이션 방지 (캐릭터/조각과 동일하게 빠릿)
+                  <RefOverlay key="vibe" kind="vibe" />
+                ) : (
+                  <RefOverlay key="charref" kind="charref" />
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {source && (
+              <motion.div
+                key="source-banner"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: SOURCE_BANNER_HEIGHT, opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="shrink-0 overflow-hidden"
+              >
+                <SourceBanner />
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {/* 프롬프트 프리셋 — 포지티브 프롬프트 위 */}
+          <PromptPresetBar />
           <div
-            className="group -my-1 flex h-2 shrink-0 cursor-row-resize touch-none items-center justify-center"
-            onPointerDown={startPromptResize}
+            className={'flex min-h-0 flex-col gap-1 ' + (posCollapsed ? 'flex-none' : 'min-h-9')}
+            style={
+              bothOpen && !autoLayout
+                ? { flexGrow: posRatio, flexBasis: 0 }
+                : !posCollapsed && !autoLayout
+                  ? { flexGrow: 1 }
+                  : undefined
+            }
           >
-            <div className="h-0.5 w-8 rounded-full bg-line transition-colors group-hover:bg-accent/50" />
-          </div>
-        )}
-        <div
-          className={'flex min-h-0 flex-col gap-1 ' + (negCollapsed ? 'flex-none' : 'min-h-9')}
-          style={
-            bothOpen
-              ? { flexGrow: 1 - posRatio, flexBasis: 0 }
-              : !negCollapsed
-                ? { flexGrow: 1 }
-                : undefined
-          }
-        >
-          <CollapseHeader
-            label="ui.negative"
-            collapsed={negCollapsed}
-            onToggle={() => setNegCollapsed((v) => !v)}
-          />
-          {!negCollapsed && isMediumEffortModel(request.model) && (
-            // Medium effort는 사용자 UC를 보내지 않는다 (공지 권장: 프롬프트에 -3::hat:: 같은 음수 강조)
-            <p className="shrink-0 text-[11.5px] leading-snug text-faint">
-              {t('ui.negativeUnusedAtMediumEffort')}
-            </p>
-          )}
-          {!negCollapsed && (
-            <PromptEditor
-              negative
-              className="min-h-0 flex-1"
-              value={request.negativePrompt}
-              // Medium effort는 사용자 UC를 보내지 않으므로 토큰 수·한도 경고도 숨김
-              tokensOverride={isMediumEffortModel(request.model) ? null : tokenTotals.neg}
-              tokenLimit={tokenLimit}
-              placeholder={t('ui.appendedAfterTheUcPreset')}
-              onValueChange={(v) => patch({ negativePrompt: v })}
+            <CollapseHeader
+              label="ui.prompt"
+              collapsed={posCollapsed}
+              onToggle={() => setPosCollapsed((v) => !v)}
+              action={
+                <div className="flex items-center gap-1">
+                  {promptSplitEnabled && <TokenBadge tokens={tokenTotals.pos} limit={tokenLimit} />}
+                  <SyntaxHelp />
+                </div>
+              }
             />
+            {!posCollapsed &&
+              (promptSplitEnabled ? (
+                <SplitPromptFields
+                  parts={
+                    request.promptParts ?? { base: request.prompt, additional: '', detail: '' }
+                  }
+                  onChange={patchPromptParts}
+                  autoLayout={autoLayout}
+                />
+              ) : (
+                <PromptEditor
+                  className="min-h-0 flex-1"
+                  value={request.prompt}
+                  tokensOverride={tokenTotals.pos}
+                  tokenLimit={tokenLimit}
+                  placeholder={t('ui.value1girlTagAutocompleteFragment')}
+                  onValueChange={(v) => patch({ prompt: v })}
+                />
+              ))}
+          </div>
+          {/* 세로 비율 조절 스플리터 (둘 다 펼쳐졌을 때만) */}
+          {bothOpen && !autoLayout && (
+            <div
+              className="group -my-1 flex h-2 shrink-0 cursor-row-resize touch-none items-center justify-center"
+              onPointerDown={startPromptResize}
+            >
+              <div className="h-0.5 w-8 rounded-full bg-line transition-colors group-hover:bg-accent/50" />
+            </div>
           )}
+          <div
+            className={'flex min-h-0 flex-col gap-1 ' + (negCollapsed ? 'flex-none' : 'min-h-9')}
+            style={
+              bothOpen
+                ? { flexGrow: 1 - posRatio, flexBasis: 0 }
+                : !negCollapsed && !autoLayout
+                  ? { flexGrow: 1 }
+                  : undefined
+            }
+          >
+            <CollapseHeader
+              label="ui.negative"
+              collapsed={negCollapsed}
+              onToggle={() => setNegCollapsed((v) => !v)}
+            />
+            {!negCollapsed && isMediumEffortModel(request.model) && (
+              // Medium effort는 사용자 UC를 보내지 않는다 (공지 권장: 프롬프트에 -3::hat:: 같은 음수 강조)
+              <p className="shrink-0 text-[11.5px] leading-snug text-faint">
+                {t('ui.negativeUnusedAtMediumEffort')}
+              </p>
+            )}
+            {!negCollapsed && (
+              <PromptEditor
+                negative
+                className="min-h-0 flex-1"
+                value={request.negativePrompt}
+                // Medium effort는 사용자 UC를 보내지 않으므로 토큰 수·한도 경고도 숨김
+                tokensOverride={isMediumEffortModel(request.model) ? null : tokenTotals.neg}
+                tokenLimit={tokenLimit}
+                placeholder={t('ui.appendedAfterTheUcPreset')}
+                onValueChange={(v) => patch({ negativePrompt: v })}
+              />
+            )}
+          </div>
         </div>
-      </div>
-
-      {/* 도구 행: 캐릭터 / 조각 / 바이브 / 레퍼런스 */}
-      <div className="grid grid-cols-4 gap-1.5">
-        <ToolButton
-          active={charOverlayOpen}
-          icon={<UsersRound size={14} />}
-          label="ui.character"
-          badge={activeChars}
-          onClick={() => only('char')}
-        />
-        <ToolButton
-          active={fragOverlayOpen}
-          icon={<Puzzle size={14} />}
-          label="ui.fragments"
-          badge={0}
-          onClick={() => only('frag')}
-        />
-        <ToolButton
-          active={vibeOverlayOpen}
-          icon={<Layers size={14} />}
-          label="ui.vibes"
-          badge={capabilities.vibes ? enabledVibes : 0}
-          disabled={!capabilities.vibes}
-          onClick={() => only('vibe')}
-        />
-        <ToolButton
-          active={crefOverlayOpen}
-          icon={<ImageUp size={14} />}
-          label="ui.reference"
-          badge={capabilities.characterReferences ? enabledCrefs : 0}
-          disabled={!capabilities.characterReferences}
-          onClick={() => only('cref')}
-        />
-      </div>
-
-      {quickGenerationControlsEnabled && <QuickGenerationControls />}
-
-      {!isScene && paidReasons.length > 0 && (
-        <p className="px-1 text-[11.5px] text-danger-ink" role="status">
-          {t('ui.anlasGuardWillBlockValue', formatAnlasPaidReasons(paidReasons, t))}
-        </p>
       )}
 
-      {/* 생성 행: 파라미터 / 배치 / 생성 */}
-      <div className="flex items-center gap-2">
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-10 w-9 shrink-0"
-          title={t('ui.generationParameters')}
-          onClick={() => setParamsOpen(true)}
-        >
-          <SlidersHorizontal size={16} />
-        </Button>
-        <div className="flex h-10 items-center rounded-md border border-line bg-paper">
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-full w-7 rounded-r-none"
-            aria-label={t('ui.decreaseBatchCount')}
-            onClick={() => setBatchCount(batchCount - 1)}
-          >
-            <Minus size={13} />
-          </Button>
-          {/* 숫자 직접 입력 가능 */}
-          <input
-            className="w-8 bg-transparent text-center font-mono text-[13px] text-ink outline-none"
-            value={batchCount}
-            aria-label={t('ui.batchCount')}
-            inputMode="numeric"
-            onChange={(e) => {
-              const n = parseInt(e.target.value.replace(/[^0-9]/g, ''), 10)
-              if (!Number.isNaN(n)) setBatchCount(n)
-            }}
-            onFocus={(e) => e.target.select()}
+      {/* 도구 행: 캐릭터 / 조각 / 바이브 / 레퍼런스 */}
+      {mobileSection !== 'generation' && (
+        <div className="grid grid-cols-4 gap-1.5">
+          <ToolButton
+            active={charOverlayOpen}
+            icon={<UsersRound size={14} />}
+            label="ui.character"
+            badge={activeChars}
+            onClick={() => only('char')}
           />
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-full w-7 rounded-l-none"
-            aria-label={t('ui.increaseBatchCount')}
-            onClick={() => setBatchCount(batchCount + 1)}
-          >
-            <Plus size={13} />
-          </Button>
+          <ToolButton
+            active={fragOverlayOpen}
+            icon={<Puzzle size={14} />}
+            label="ui.fragments"
+            badge={0}
+            onClick={() => only('frag')}
+          />
+          <ToolButton
+            active={vibeOverlayOpen}
+            icon={<Layers size={14} />}
+            label="ui.vibes"
+            badge={capabilities.vibes ? enabledVibes : 0}
+            disabled={!capabilities.vibes}
+            onClick={() => only('vibe')}
+          />
+          <ToolButton
+            active={crefOverlayOpen}
+            icon={<ImageUp size={14} />}
+            label="ui.reference"
+            badge={capabilities.characterReferences ? enabledCrefs : 0}
+            disabled={!capabilities.characterReferences}
+            onClick={() => only('cref')}
+          />
         </div>
-        {generating ? (
-          <Button variant="danger" size="lg" className="flex-1" onClick={() => void cancelAll()}>
-            <Square size={14} /> {t('ui.cancel')} ({queueCount})
-          </Button>
-        ) : isScene ? (
-          <Button
-            variant="accent"
-            size="lg"
-            className="flex-1 gap-2"
-            disabled={sceneReserved === 0}
-            title={
-              sceneReserved === 0
-                ? t('ui.queueScenesWithBeforeGenerating')
-                : t('ui.generateValueQueuedImagesAcrossAllPresetsInPresetOrder', sceneReserved)
-            }
-            onClick={() => void generateReserved()}
-          >
-            {t('ui.generateScenes')}
-            {sceneReserved > 0 && (
-              // 한글 '장'이 mono 폴백(Windows Consolas)에서 깨져 보여 기본 폰트(Pretendard) 사용
-              <span className="text-[12px]">{t('ui.valueImages', sceneReserved)}</span>
-            )}
-          </Button>
-        ) : (
-          <Button
-            variant="accent"
-            size="lg"
-            className="flex-1 gap-2"
-            title={formatAnlasEstimate(anlas, batchCount, t)}
-            onClick={() => void generate()}
-          >
-            {t('ui.generate')}
-          </Button>
-        )}
-      </div>
+      )}
 
-      <ParamsDialog open={paramsOpen} onOpenChange={setParamsOpen} />
+      {mobileSection !== 'prompt' && (
+        <>
+          {mobileSection === 'generation' && source && <SourceBanner />}
+          {quickGenerationControlsEnabled && <QuickGenerationControls />}
+
+          {!isScene && paidReasons.length > 0 && (
+            <p className="px-1 text-[11.5px] text-danger-ink" role="status">
+              {t('ui.anlasGuardWillBlockValue', formatAnlasPaidReasons(paidReasons, t))}
+            </p>
+          )}
+
+          {/* 생성 행: 파라미터 / 배치 / 생성 */}
+          <div className="flex items-center gap-2">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-10 w-9 shrink-0"
+              title={t('ui.generationParameters')}
+              onClick={() => setParamsOpen(true)}
+            >
+              <SlidersHorizontal size={16} />
+            </Button>
+            <div className="flex h-10 items-center rounded-md border border-line bg-paper">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-full w-7 rounded-r-none"
+                aria-label={t('ui.decreaseBatchCount')}
+                onClick={() => setBatchCount(batchCount - 1)}
+              >
+                <Minus size={13} />
+              </Button>
+              {/* 숫자 직접 입력 가능 */}
+              <input
+                className="w-8 bg-transparent text-center font-mono text-[13px] text-ink outline-none"
+                value={batchCount}
+                aria-label={t('ui.batchCount')}
+                inputMode="numeric"
+                onChange={(e) => {
+                  const n = parseInt(e.target.value.replace(/[^0-9]/g, ''), 10)
+                  if (!Number.isNaN(n)) setBatchCount(n)
+                }}
+                onFocus={(e) => e.target.select()}
+              />
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-full w-7 rounded-l-none"
+                aria-label={t('ui.increaseBatchCount')}
+                onClick={() => setBatchCount(batchCount + 1)}
+              >
+                <Plus size={13} />
+              </Button>
+            </div>
+            {generating ? (
+              <Button
+                variant="danger"
+                size="lg"
+                className="flex-1"
+                onClick={() => void cancelAll()}
+              >
+                <Square size={14} /> {t('ui.cancel')} ({queueCount})
+              </Button>
+            ) : isScene ? (
+              <Button
+                variant="accent"
+                size="lg"
+                className="flex-1 gap-2"
+                disabled={sceneReserved === 0}
+                title={
+                  sceneReserved === 0
+                    ? t('ui.queueScenesWithBeforeGenerating')
+                    : t('ui.generateValueQueuedImagesAcrossAllPresetsInPresetOrder', sceneReserved)
+                }
+                onClick={() => void generateReserved()}
+              >
+                {t('ui.generateScenes')}
+                {sceneReserved > 0 && (
+                  // 한글 '장'이 mono 폴백(Windows Consolas)에서 깨져 보여 기본 폰트(Pretendard) 사용
+                  <span className="text-[12px]">{t('ui.valueImages', sceneReserved)}</span>
+                )}
+              </Button>
+            ) : (
+              <Button
+                variant="accent"
+                size="lg"
+                className="flex-1 gap-2"
+                title={formatAnlasEstimate(anlas, batchCount, t)}
+                onClick={() => void generate()}
+              >
+                {t('ui.generate')}
+              </Button>
+            )}
+          </div>
+
+          <ParamsDialog open={paramsOpen} onOpenChange={setParamsOpen} />
+        </>
+      )}
     </aside>
   )
 }
@@ -650,8 +680,10 @@ function loadSplitSizes(): Record<SplitPartKey, number> {
 
 function SplitPromptFields({
   parts,
-  onChange
+  onChange,
+  autoLayout = false
 }: {
+  autoLayout?: boolean
   parts: SplitPromptParts
   onChange: (patch: Partial<SplitPromptParts>) => void
 }): React.JSX.Element {
@@ -729,6 +761,7 @@ function SplitPromptFields({
         return (
           <Fragment key={part.key}>
             <SplitField
+              autoLayout={autoLayout}
               label={part.label}
               collapsed={isCollapsed}
               value={parts[part.key]}
@@ -737,7 +770,7 @@ function SplitPromptFields({
               onToggle={() => togglePart(part.key)}
               onChange={(value) => onChange({ [part.key]: value })}
             />
-            {nextOpen && (
+            {nextOpen && !autoLayout && (
               <div
                 className="group -my-1 flex h-2 shrink-0 cursor-row-resize touch-none items-center justify-center"
                 onPointerDown={(e) => startSplitResize(part.key, nextOpen, e)}
@@ -753,6 +786,7 @@ function SplitPromptFields({
 }
 
 function SplitField({
+  autoLayout = false,
   label,
   collapsed,
   value,
@@ -761,6 +795,7 @@ function SplitField({
   onToggle,
   onChange
 }: {
+  autoLayout?: boolean
   label: MessageId
   collapsed: boolean
   value: string
@@ -773,7 +808,7 @@ function SplitField({
   return (
     <div
       className={'flex min-h-0 flex-col gap-1 ' + (collapsed ? 'flex-none' : 'min-h-9')}
-      style={collapsed ? undefined : { flexGrow: grow, flexBasis: 0 }}
+      style={collapsed || autoLayout ? undefined : { flexGrow: grow, flexBasis: 0 }}
     >
       <CollapseHeader label={label} collapsed={collapsed} onToggle={onToggle} />
       {!collapsed && (

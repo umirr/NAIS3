@@ -25,6 +25,7 @@ it('keeps an edited draft when switching bottom navigation pages', async () => {
       h(MobileShell, {
         views: {
           main: h('textarea', { defaultValue: 'draft' }),
+          prompt: 'prompt',
           scene: 'scene',
           library: 'library',
           settings: 'settings'
@@ -40,7 +41,7 @@ it('keeps an edited draft when switching bottom navigation pages', async () => {
   await act(async () => buttons[0].click())
   expect(container.querySelector('textarea')).toBe(input)
   expect(input.value).toBe('unsaved edit')
-  expect(buttons).toHaveLength(4)
+  expect(buttons).toHaveLength(5)
 })
 
 it('shows one image and preserves its identity when another image is prepended', async () => {

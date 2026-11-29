@@ -25,7 +25,6 @@ import { MobileSettingsPage, SettingsDialog } from './components/token-dialog'
 import { MobileShell } from './mobile/mobile-shell'
 import { MobileLibraryPage } from './mobile/library-page'
 import { isAndroid } from './mobile/native-storage'
-import { TouchHeight } from './mobile/touch-height'
 import { TextPromptHost } from './components/text-prompt-host'
 import { FragmentEditorDialog } from './components/fragment-editor-dialog'
 import { WebSearchMode } from './components/web-search-mode'
@@ -145,18 +144,21 @@ export default function App({ mobile = false }: { mobile?: boolean } = {}): Reac
       <TooltipProvider>
         <MobileShell
           onPage={(page) => {
-            if (page !== 'settings') useLayoutStore.getState().setCenterMode(page)
+            if (page !== 'settings' && page !== 'prompt')
+              useLayoutStore.getState().setCenterMode(page)
           }}
           views={{
             main: (
               <div className="mobile-generation">
-                <div className="mobile-prompt">
-                  <PromptPanel />
-                  <TouchHeight />
-                </div>
+                <PromptPanel mobileSection="generation" />
                 <div className="mobile-preview">
                   <PreviewPane />
                 </div>
+              </div>
+            ),
+            prompt: (
+              <div className="mobile-prompt-page">
+                <PromptPanel mobileSection="prompt" />
               </div>
             ),
             scene: (

@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { autoGrowTextarea } from '../lib/auto-grow-textarea'
 import { createPortal } from 'react-dom'
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
@@ -78,7 +79,8 @@ export function PromptEditor({
   negative = false,
   tokensOverride,
   tokenModel,
-  tokenLimit = 512
+  tokenLimit = 512,
+  autoGrow = import.meta.env.VITE_MOBILE === '1'
 }: {
   value: string
   onValueChange: (value: string) => void
@@ -91,9 +93,16 @@ export function PromptEditor({
   /** 자체 카운트에 사용할 모델. 생략하면 자체 카운트를 숨김 */
   tokenModel?: string
   tokenLimit?: number
+  autoGrow?: boolean
 }): React.JSX.Element {
   const t = useT()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current
+    const host = textarea?.closest<HTMLElement>('[data-prompt-editor]')
+    if (autoGrow && textarea && host) return autoGrowTextarea(textarea, host)
+    return undefined
+  }, [autoGrow, value])
   const mirrorRef = useRef<HTMLDivElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   // 검색 세대 — 이미 날아간(in-flight) 태그 검색의 스테일 결과가 뒤늦게 패널을 다시 여는 것 방지.
@@ -309,6 +318,7 @@ export function PromptEditor({
 
   return (
     <div
+      data-prompt-editor
       className={cn(
         'relative overflow-hidden rounded-md border border-line bg-paper transition-colors',
         negative && 'border-danger/25',

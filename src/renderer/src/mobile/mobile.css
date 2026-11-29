@@ -34,7 +34,7 @@
 }
 .mobile-navigation {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--paper);
@@ -109,10 +109,88 @@
   min-height: 0;
 }
 .mobile-scene-prompt {
-  height: 224px;
-  min-height: 96px;
+  height: auto;
   display: flex;
   flex-direction: column;
+}
+.mobile-prompt-page {
+  padding: 8px;
+}
+.mobile-prompt-page [data-mobile-prompt-flow] {
+  flex: none;
+}
+.mobile-prompt-page [data-prompt-editor],
+.mobile-scene-prompt [data-prompt-editor] {
+  flex: none;
+  max-height: none;
+  resize: none;
+}
+.mobile-prompt-page [data-mobile-prompt-flow] > div {
+  flex: none;
+}
+.mobile-prompt-page [data-mobile-prompt-flow] > div:has(> [data-prompt-editor]) {
+  flex-basis: auto !important;
+}
+.mobile-metadata {
+  width: calc(100vw - 16px);
+  max-width: 640px;
+  max-height: calc(100dvh - 24px);
+}
+.mobile-metadata > h2 {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 44px 14px 14px;
+}
+.mobile-metadata [data-metadata-body] {
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px;
+  overscroll-behavior: contain;
+}
+.mobile-metadata [data-metadata-summary] {
+  width: 100%;
+}
+.mobile-metadata [data-metadata-summary] img {
+  max-height: 200px;
+}
+.mobile-metadata [data-metadata-stats] > button {
+  min-height: 64px;
+  align-items: flex-start;
+  padding: 10px;
+}
+.mobile-metadata [data-metadata-stats] > button > span:first-child {
+  margin-top: 4px;
+}
+.mobile-metadata [data-metadata-stats] .truncate {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.mobile-metadata [data-metadata-stats] > div p {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mobile-metadata textarea {
+  flex: none;
+  max-height: none;
+  overflow-y: hidden;
+}
+.mobile-metadata .max-h-48,
+.mobile-metadata .max-h-32 {
+  max-height: none;
+  overflow: visible;
+}
+.mobile-metadata button {
+  min-height: 44px;
+}
+.mobile-metadata > div:last-child {
+  flex-shrink: 0;
+  padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+}
+.mobile-metadata > div:last-child > button {
+  flex: 1;
 }
 .mobile-scene-detail-header {
   display: grid;

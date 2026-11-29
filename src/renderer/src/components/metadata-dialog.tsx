@@ -1,5 +1,6 @@
 import { Check, Copy, ImageOff, Loader2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { autoGrowTextarea } from '../lib/auto-grow-textarea'
 import type { ImageMetadata } from '@shared/types'
 import { useGenerationStore } from '../stores/generation-store'
 import {
@@ -59,7 +60,12 @@ export function MetadataDialog(): React.JSX.Element {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       {/* max-h + 내부 스크롤 — 작은 창에서 다이얼로그가 화면을 넘어 버튼이 가려지는 것 방지 */}
-      <DialogContent className="flex max-h-[85vh] max-w-[760px] flex-col p-0">
+      <DialogContent
+        className={cn(
+          'flex max-h-[85vh] max-w-[760px] flex-col p-0',
+          import.meta.env.VITE_MOBILE === '1' && 'mobile-metadata'
+        )}
+      >
         <DialogTitle className="border-b border-line px-5 py-3.5 text-[15px]">
           {t('ui.imageMetadata')}{' '}
           <span className="text-[12px] font-normal text-faint">
@@ -77,9 +83,9 @@ export function MetadataDialog(): React.JSX.Element {
             <p className="text-[13px]">{error}</p>
           </div>
         ) : meta ? (
-          <div className="flex min-h-0 flex-1 gap-4 overflow-y-auto p-5">
+          <div data-metadata-body className="flex min-h-0 flex-1 gap-4 overflow-y-auto p-5">
             {/* 좌: 이미지(상) + 파라미터(하) */}
-            <div className="flex w-[46%] shrink-0 flex-col gap-3">
+            <div data-metadata-summary className="flex w-[46%] shrink-0 flex-col gap-3">
               <div className="flex items-center justify-center overflow-hidden rounded-lg border border-line bg-surface-2/40">
                 {imageSrc ? (
                   <img src={imageSrc} className="max-h-[240px] w-full object-contain" alt="" />
@@ -89,7 +95,7 @@ export function MetadataDialog(): React.JSX.Element {
                   </div>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div data-metadata-stats className="grid grid-cols-2 gap-1.5">
                 <Stat k="seed" label={t('ui.seed')} value={meta.seed} sel={sel} toggle={toggle} />
                 <Stat
                   k="steps"
@@ -248,9 +254,15 @@ export function MetadataDialog(): React.JSX.Element {
           <Button
             variant="accent"
             disabled={!meta}
-            onClick={() => applyToMain(sel, { vibeModel: vibeModelChoice })}
+            onClick={() => {
+              applyToMain(sel, { vibeModel: vibeModelChoice })
+              if (import.meta.env.VITE_MOBILE === '1')
+                window.dispatchEvent(new CustomEvent('nais:mobile-page', { detail: 'prompt' }))
+            }}
           >
-            {t('ui.applyToMain')}
+            {import.meta.env.VITE_MOBILE === '1'
+              ? t('mobile.applyMetadataToPrompt')
+              : t('ui.applyToMain')}
           </Button>
         </div>
       </DialogContent>
@@ -466,8 +478,15 @@ function ReadonlyPrompt({
   className?: string
 }): React.JSX.Element {
   const t = useT()
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    if (import.meta.env.VITE_MOBILE === '1' && textarea.current)
+      return autoGrowTextarea(textarea.current)
+    return undefined
+  }, [value])
   return (
     <textarea
+      ref={textarea}
       readOnly
       value={value}
       placeholder={t('ui.none')}

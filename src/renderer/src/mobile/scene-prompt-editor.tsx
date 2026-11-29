@@ -1,6 +1,5 @@
 import type { ComponentProps } from 'react'
 import { PromptEditor } from '../components/prompt-editor'
-import { TouchHeight } from './touch-height'
 import { useT } from '../lib/i18n'
 
 export function ScenePromptEditor({
@@ -21,7 +20,6 @@ export function ScenePromptEditor({
         }
         className="min-h-0 flex-1"
       />
-      <TouchHeight />
     </div>
   )
 }

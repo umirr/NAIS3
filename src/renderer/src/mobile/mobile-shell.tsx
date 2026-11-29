@@ -1,11 +1,12 @@
-import { useState, type ReactNode } from 'react'
-import { Image, Images, Layers, Settings } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Image, Images, Layers, Settings, Text } from 'lucide-react'
 import { useT } from '../lib/i18n'
 import './mobile.css'
 
-type Page = 'main' | 'scene' | 'library' | 'settings'
+type Page = 'main' | 'prompt' | 'scene' | 'library' | 'settings'
 const pages = [
   { id: 'main', label: 'ui.generate', icon: Image },
+  { id: 'prompt', label: 'ui.prompt', icon: Text },
   { id: 'scene', label: 'ui.scene', icon: Layers },
   { id: 'library', label: 'ui.library', icon: Images },
   { id: 'settings', label: 'ui.settings', icon: Settings }
@@ -20,6 +21,17 @@ export function MobileShell({
   onPage?: (page: Page) => void
 }): React.JSX.Element {
   const [page, setPage] = useState<Page>('main')
+  useEffect(() => {
+    const navigate = (event: Event): void => {
+      const target = (event as CustomEvent<unknown>).detail
+      const entry = pages.find((item) => item.id === target)
+      if (!entry) return
+      setPage(entry.id)
+      onPage?.(entry.id)
+    }
+    window.addEventListener('nais:mobile-page', navigate)
+    return () => window.removeEventListener('nais:mobile-page', navigate)
+  }, [onPage])
   const t = useT()
   return (
     <div className="mobile-shell">
